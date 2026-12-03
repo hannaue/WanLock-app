@@ -40,7 +40,7 @@ struct GoalGaugeCard: View {
                 Divider().frame(height: 50)
                 metric("bolt", "連続", "\(streak)", "日")
                 Divider().frame(height: 50)
-                metric("clock", "最長", "\(Int(longest / 60))", "m")
+                metric("clock", "最長", timeLabel(longest), "")
             }
         }.padding(22).background(Color.themeCard, in: RoundedRectangle(cornerRadius: 26))
             .sheet(isPresented: $editing) { TargetEditorView() }

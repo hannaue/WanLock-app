@@ -18,8 +18,8 @@ func seriesTotals(_ pieces: [BarPiece]) -> [(String, Double)] {
     Dictionary(grouping: pieces, by: \.series).map { ($0.key, $0.value.reduce(0) { $0 + $1.value }) }.sorted { $0.1 > $1.1 }
 }
 func usageDuration(_ seconds: Double) -> String {
-    let minutes = Int(seconds / 60)
-    return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+    let minutes = max(0, Int(seconds / 60))
+    return String(format: "%dh %02dm", minutes / 60, minutes % 60)
 }
 
 /// 棒グラフ(縦の点線・右の目盛り・平均の点線)。value は分

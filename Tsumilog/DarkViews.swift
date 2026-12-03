@@ -203,7 +203,7 @@ struct FocusHomeView: View {
                             }.foregroundStyle(Color.wanMuted).font(.subheadline).frame(minHeight: 44)
                         }.disabled(phase == "rest")
                         if model.state.session == nil {
-                            Text("勉強 \(model.state.focusMinutes)m  ·  休憩 \(model.state.restMinutes)m").font(.subheadline).foregroundStyle(Color.wanMuted)
+                            Text("勉強 " + timeLabel(Double(model.state.focusMinutes * 60)) + "  ·  休憩 " + timeLabel(Double(model.state.restMinutes * 60))).font(.subheadline).foregroundStyle(Color.wanMuted)
                             if !model.authorized { Text("スクリーンタイムの許可が必要です").font(.caption).foregroundStyle(Color.wanMuted) }
                         } else {
                             Button(role: .destructive) { finish = true } label: {
@@ -241,7 +241,7 @@ struct DailyStudyStrip: View {
             DogFace(tint: model.timerTint, expression: model.dogExpression).frame(width: 42, height: 42)
             Text("今日の学習").font(.subheadline).foregroundStyle(Color.wanMuted)
             Spacer()
-            Text(clockText(seconds)).font(.title3.bold().monospacedDigit()).foregroundStyle(Color.wanText)
+            Text(timeLabel(seconds)).font(.title3.bold().monospacedDigit()).foregroundStyle(Color.wanText)
         }.padding(16).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 22))
     }
 }

@@ -86,7 +86,7 @@ struct BlockLogView: View {
                     stat("lock.open", "解除", "\(days.reduce(0) { $0 + unblocks($1) })", "回", .focusBlue)
                     stat("calendar", "集中した日", "\(focusDays.count)", "日", model.timerTint)
                     stat("scope", "目標達成", "\(met.count)", "日", model.timerTint)
-                    stat("clock", "集中時間", clockText(days.reduce(0) { $0 + seconds($1) }), "", model.timerTint)
+                    stat("clock", "集中時間", timeLabel(days.reduce(0) { $0 + seconds($1) }), "", model.timerTint)
                 }.padding(.vertical, 24).padding(.horizontal, 8).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 24)).shadow(color: .black.opacity(0.06), radius: 12, y: 5)
                 Text("パーフェクト = ブロックを一度も解除しなかった日").font(.caption).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .trailing)
                 sectionTitle("clock", "時間帯ブロック", "ブロックした日")
@@ -149,7 +149,7 @@ struct DayRecordsSheet: View {
                 }
                 if !opened.isEmpty {
                     Section("ブロックの解除") {
-                        ForEach(opened) { e in HStack { Text(e.date.formatted(date: .omitted, time: .shortened)); Spacer(); Text("\(e.minutes)m") } }
+                        ForEach(opened) { e in HStack { Text(e.date.formatted(date: .omitted, time: .shortened)); Spacer(); Text(timeLabel(Double(e.minutes * 60))) } }
                     }
                 }
             }.foregroundStyle(Color.wanText)

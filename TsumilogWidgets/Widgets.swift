@@ -33,8 +33,8 @@ struct StudyWidgetView: View {
     }
     var weekDays: [WidgetStudyDay] { entry.data.weeklyDays(containing: entry.date, asOf: entry.date) }
     func duration(_ seconds: Double) -> String {
-        let minutes = Int(seconds / 60)
-        return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+        let minutes = max(0, Int(seconds / 60))
+        return String(format: "%dh %02dm", minutes / 60, minutes % 60)
     }
     var body: some View {
         let calendar = Calendar.current

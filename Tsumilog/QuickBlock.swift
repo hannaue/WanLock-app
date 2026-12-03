@@ -156,7 +156,7 @@ struct QuickBlockView: View {
             HStack(spacing: 6) {
                 Image(systemName: "flame").foregroundStyle(model.timerTint)
                 // 秒まで出して、1秒ごとに増えるのが見えるように
-                Text("今日 " + clockText(done)).monospacedDigit()
+                Text("今日 " + timeLabel(done)).monospacedDigit()
                 Text("/ 目標 " + timeLabel(goal)).foregroundStyle(Color.wanMuted)
             }.font(.headline)
             appsRow
@@ -268,8 +268,8 @@ struct TargetCard: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "flame").foregroundStyle(Color.themeAccent)
-                Text(clockText(seconds)).font(.title.bold().monospacedDigit()).foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.6)
-                Text("/ " + clockText(goal)).font(.headline.monospacedDigit()).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.6)
+                Text(timeLabel(seconds)).font(.title.bold().monospacedDigit()).foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.6)
+                Text("/ " + timeLabel(goal)).font(.headline.monospacedDigit()).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.6)
                 Button(action: edit) { Image(systemName: "pencil.line").foregroundStyle(model.timerTint) }.accessibilityLabel("目標を変える")
                 Spacer()
                 Text("\(Int(ratio * 100))").font(.title.bold()) + Text("%").font(.subheadline)

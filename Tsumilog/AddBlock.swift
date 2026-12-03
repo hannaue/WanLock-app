@@ -37,7 +37,7 @@ struct TimeDial: View {
     }
     var durationText: String {
         let m = (end - start + 1440) % 1440
-        return m % 60 == 0 ? "\(m / 60) hours" : "\(m / 60)h \(m % 60)m"
+        return timeLabel(Double(m * 60))
     }
     func angle(_ minute: Int) -> Angle { .degrees(Double(minute) / 1440 * 360 - 90) }
     func point(_ minute: Int, _ c: CGPoint, _ radius: CGFloat) -> CGPoint {
@@ -301,7 +301,7 @@ struct ClockIcon: View {
                     Rectangle().fill(Color.wanText).frame(width: s * 0.25, height: s * 0.035).offset(x: s * 0.12)
                     Circle().fill(Color.blue).frame(width: s * 0.1)
                 } else {
-                    Text("\(minutes)m").font(.system(size: s * 0.24, weight: .bold)).foregroundStyle(tint).minimumScaleFactor(0.5).padding(.horizontal, s * 0.12)
+                    Text(timeLabel(Double(minutes * 60))).font(.system(size: s * 0.24, weight: .bold)).foregroundStyle(tint).minimumScaleFactor(0.5).padding(.horizontal, s * 0.12)
                 }
             }.frame(width: s, height: s)
         }.aspectRatio(1, contentMode: .fit)

@@ -10,15 +10,11 @@ struct CSVFile: FileDocument {
     init(configuration: ReadConfiguration) throws { text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self) }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data(("\u{FEFF}" + text).utf8)) }
 }
-/// 集中しているあいだは秒まで出す(1秒ずつ増えるのが見えるように)。それ以外は「1h 5m」
-@MainActor func liveTimeLabel(_ seconds: Double, _ model: StudyModel) -> String {
-    guard let session = model.state.session, session.pausedAt == nil, model.state.phase(at: Date()) == "focus" else { return timeLabel(seconds) }
-    return clockText(seconds)
-}
+/// 時間の表記はどこでも「1h 05m」
+@MainActor func liveTimeLabel(_ seconds: Double, _ model: StudyModel) -> String { timeLabel(seconds) }
 func timeLabel(_ seconds: Double) -> String {
-    if seconds > 0 && seconds < 60 { return "\(Int(seconds))s" }
-    let minutes = Int(seconds / 60)
-    return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+    let minutes = max(0, Int(seconds / 60))
+    return String(format: "%dh %02dm", minutes / 60, minutes % 60)
 }
 struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
