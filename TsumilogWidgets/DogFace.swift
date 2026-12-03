@@ -515,19 +515,61 @@ extension EnvironmentValues {
         set { self[DogLookKey.self] = newValue }
     }
 }
-/// 押したところへワンちゃんが顔を向ける(中のワンちゃん全部が同じほうを向く)
+/// 押したときの、ぴょんと跳ねる動き
+struct DogHop {
+    var sx = 1.0, sy = 1.0, y = 0.0, tilt = 0.0
+}
+/// 押したところへワンちゃんが顔を向けて、ぴょんと跳ねる(中のワンちゃん全部が同じほうを向く)
 struct LookOnTap: ViewModifier {
     var action: () -> Void
     @State private var look: DogLook?
     @State private var size: CGSize = .zero
+    @State private var hops = 0
     func body(content: Content) -> some View {
+        // 押した側へ少しかたむく
+        let side = (look?.x ?? 0) >= 0 ? 1.0 : -1.0
+        let jump = max(10, size.height * 0.14)
         content
             .environment(\.dogLook, look)
+            .keyframeAnimator(initialValue: DogHop(), trigger: hops) { view, v in
+                view.scaleEffect(x: v.sx, y: v.sy, anchor: .bottom)
+                    .rotationEffect(.degrees(v.tilt), anchor: .bottom)
+                    .offset(y: v.y)
+            } keyframes: { _ in
+                KeyframeTrack(\.sx) {
+                    CubicKeyframe(1.14, duration: 0.10)   // ぎゅっとつぶれる
+                    CubicKeyframe(0.90, duration: 0.16)   // のびて跳ぶ
+                    CubicKeyframe(1.0, duration: 0.14)
+                    CubicKeyframe(1.10, duration: 0.10)   // 着地でつぶれる
+                    SpringKeyframe(1.0, duration: 0.40, spring: .bouncy)
+                }
+                KeyframeTrack(\.sy) {
+                    CubicKeyframe(0.84, duration: 0.10)
+                    CubicKeyframe(1.12, duration: 0.16)
+                    CubicKeyframe(1.0, duration: 0.14)
+                    CubicKeyframe(0.90, duration: 0.10)
+                    SpringKeyframe(1.0, duration: 0.40, spring: .bouncy)
+                }
+                KeyframeTrack(\.y) {
+                    CubicKeyframe(0, duration: 0.10)
+                    CubicKeyframe(-jump, duration: 0.20)
+                    CubicKeyframe(0, duration: 0.20)
+                    SpringKeyframe(0, duration: 0.40)
+                }
+                KeyframeTrack(\.tilt) {
+                    CubicKeyframe(0, duration: 0.10)
+                    CubicKeyframe(7 * side, duration: 0.20)
+                    CubicKeyframe(-5 * side, duration: 0.20)
+                    CubicKeyframe(3 * side, duration: 0.15)
+                    SpringKeyframe(0, duration: 0.30)
+                }
+            }
             .background(GeometryReader { g in Color.clear.onAppear { size = g.size }.onChange(of: g.size) { _, s in size = s } })
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { p in
                 let w = max(1, size.width), h = max(1, size.height)
                 look = DogLook(x: max(-1, min(1, (p.x / w - 0.5) * 2)), y: max(-1, min(1, (p.y / h - 0.5) * 2)), at: Date())
+                hops += 1
                 action()
             }
     }
