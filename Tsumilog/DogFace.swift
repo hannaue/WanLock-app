@@ -215,25 +215,11 @@ struct DogFace: View {
         return red * 0.2126 + green * 0.7152 + blue * 0.0722 < 0.38 ? .white : .black
     }
 
-    /// 毛の色を、白か黒に少し寄せた色(立体感の光と影)
-    private func shade(_ amount: Double, toward white: Bool) -> Color {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        #if os(macOS)
-        guard let color = NSColor(tint).usingColorSpace(.sRGB) else { return tint }
-        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        #else
-        guard UIColor(tint).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return tint }
-        #endif
-        let target: CGFloat = white ? 1 : 0, k = CGFloat(amount)
-        return Color(red: red + (target - red) * k, green: green + (target - green) * k, blue: blue + (target - blue) * k, opacity: alpha)
-    }
-
     private func canvas(pose: DogPose, time: Double, progress: Double, sway: Double, live: Bool) -> some View {
         let fur = tint, ink = ink
-        let light = shade(0.38, toward: true), dark = shade(0.28, toward: false), ear = shade(0.14, toward: false)
         return Canvas { context, size in
             DogRenderer.draw(in: &context, size: size, pose: pose, time: time, progress: progress,
-                             sway: sway, live: live, fur: fur, ink: ink, furLight: light, furDark: dark, furEar: ear)
+                             sway: sway, live: live, fur: fur, ink: ink)
         }
     }
 }
@@ -385,8 +371,7 @@ enum DogRenderer {
     }
 
     static func draw(in context: inout GraphicsContext, size: CGSize, pose: DogPose, time t: Double,
-                     progress k: Double, sway: Double, live: Bool, fur: Color, ink: Color,
-                     furLight: Color? = nil, furDark: Color? = nil, furEar: Color? = nil) {
+                     progress k: Double, sway: Double, live: Bool, fur: Color, ink: Color) {
         let scale = min(size.width, size.height) / 1400
         context.translateBy(x: (size.width - 1400 * scale) / 2 + 60 * scale, y: (size.height - 1400 * scale) / 2 + 60 * scale)
         context.scaleBy(x: scale, y: scale)
@@ -413,15 +398,6 @@ enum DogRenderer {
 
         let heart = p["heart"]
 
-        // 足もとの、ふんわりした影(床に立っているように)
-        if furDark != nil {
-            var shadow = context
-            shadow.translateBy(x: 640, y: 1228)
-            shadow.scaleBy(x: 1, y: 0.13)
-            shadow.fill(Path(ellipseIn: CGRect(x: -430, y: -430, width: 860, height: 860)),
-                        with: .radialGradient(Gradient(colors: [.black.opacity(0.22), .black.opacity(0)]), center: .zero, startRadius: 0, endRadius: 430))
-        }
-
         // 耳(体の後ろ。立ち耳に変形し、玉といっしょに回る)
         var earCtx = context
         earCtx.opacity = 1 - heart
@@ -435,7 +411,7 @@ enum DogRenderer {
             earR = mix(earR, r, p[name])
         }
         for ear in [earL, earR] {
-            earCtx.stroke(polyline(smooth(ear, 30)), with: .color(furEar ?? fur),
+            earCtx.stroke(polyline(smooth(ear, 30)), with: .color(fur),
                           style: StrokeStyle(lineWidth: 26, lineCap: .round, lineJoin: .round))
         }
 
@@ -448,25 +424,7 @@ enum DogRenderer {
         }
         var bodyCtx = context
         bodyCtx.opacity = 1 - heart
-        if let furLight, let furDark {
-            // 左上から光が当たる玉のように、明るいところから暗いところへ
-            bodyCtx.fill(body, with: .radialGradient(Gradient(stops: [.init(color: furLight, location: 0), .init(color: fur, location: 0.45), .init(color: furDark, location: 1)]),
-                                                     center: CGPoint(x: 470, y: 420), startRadius: 0, endRadius: 920))
-            // つや(ぼんやりした光)
-            var gloss = bodyCtx
-            gloss.clip(to: body)
-            gloss.translateBy(x: 450, y: 390)
-            gloss.scaleBy(x: 1.35, y: 1)
-            gloss.fill(Path(ellipseIn: CGRect(x: -170, y: -170, width: 340, height: 340)),
-                       with: .radialGradient(Gradient(colors: [.white.opacity(0.30), .white.opacity(0)]), center: .zero, startRadius: 0, endRadius: 170))
-            // 下のふちを少し暗く(丸みが出るように)
-            var rim = bodyCtx
-            rim.clip(to: body)
-            rim.fill(Path(CGRect(x: 0, y: 700, width: 1300, height: 600)),
-                     with: .linearGradient(Gradient(colors: [.black.opacity(0), .black.opacity(0.10)]), startPoint: CGPoint(x: 0, y: 820), endPoint: CGPoint(x: 0, y: 1215)))
-        } else {
-            bodyCtx.fill(body, with: .color(fur))
-        }
+        bodyCtx.fill(body, with: .color(fur))
         if heart > 0.01 {
             var heartCtx = context
             heartCtx.opacity = heart
