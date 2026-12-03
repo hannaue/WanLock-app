@@ -122,7 +122,7 @@ struct QuickBlockView: View {
                     VStack(spacing: 6) {
                         FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                             .lookOnTap { model.tapDog() }
-                        Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
+                        Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60)))
                             .font(.system(size: 170, weight: .heavy, design: .monospaced))
                             .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
                             // 画面の横いっぱいに大きく
@@ -147,7 +147,7 @@ struct QuickBlockView: View {
             // 統計のメーターと同じ、今日の目標の進み具合(集中中も休憩中も同じ意味)
             FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                 .lookOnTap { model.tapDog() }
-            Text(clockText(display(now: now, phase: phase), hours: false))
+            Text(clockText(display(now: now, phase: phase)))
                 .font(.system(size: 170, weight: .heavy, design: .monospaced))
                 .foregroundStyle(model.paused ? Color.wanMuted : model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
                 // 画面の横いっぱいに大きく
@@ -317,7 +317,7 @@ struct TargetEditorView: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 Label(title, systemImage: selected ? "checkmark.circle" : "circle").font(.headline).foregroundStyle(selected ? model.timerTint : Color.wanMuted)
-                Text(String(format: "%dh %02dm", minutes / 60, minutes % 60)).font(.title3.bold().monospacedDigit()).foregroundStyle(model.timerTint)
+                Text(timeLabel(Double(minutes * 60))).font(.title3.bold().monospacedDigit()).foregroundStyle(model.timerTint)
                     .frame(maxWidth: .infinity).padding(.vertical, 14).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 18))
             }
         }.buttonStyle(.plain)
@@ -535,14 +535,14 @@ struct FocusSettingsSheet: View {
                     Toggle(isOn: flag(\.lockout, default: false)) { Label("ロックアウト", systemImage: "lock") }
                     Toggle(isOn: flag(\.autoRun, default: false)) { Label("自動でくり返す(集中⇄休憩)", systemImage: "repeat") }
                     Picker(selection: Binding(get: { model.state.focusMinutes }, set: { v in model.save { $0.focusMinutes = v }; model.settingsChanged() })) {
-                        ForEach([5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 90, 120], id: \.self) { Text("\($0) min").tag($0) }
+                        ForEach([5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 90, 120], id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) }
                     } label: { Label("集中", systemImage: "timer") }.disabled(model.state.countUp == true)
                     Picker(selection: Binding(get: { model.state.restMinutes }, set: { v in model.save { $0.restMinutes = v }; model.settingsChanged() })) {
-                        ForEach(1...30, id: \.self) { Text("\($0) min").tag($0) }
+                        ForEach(1...30, id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) }
                     } label: { Label("短い休憩", systemImage: "cup.and.saucer") }.disabled(model.state.countUp == true)
                     Picker(selection: Binding(get: { model.state.longBreakMinutes ?? 0 }, set: { v in model.save { $0.longBreakMinutes = v == 0 ? nil : v }; model.settingsChanged() })) {
                         Text("なし").tag(0)
-                        ForEach(15...45, id: \.self) { Text("\($0) min").tag($0) }
+                        ForEach(15...45, id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) }
                     } label: { Label("長い休憩(4回ごと)", systemImage: "clock") }.disabled(model.state.countUp == true)
                 } header: { Text("集中の時間") } footer: {
                     Text("ロックアウト: 集中のあいだは、途中でやめることも、ブロックの解除もできなくなります。\nストップウォッチ: 「おわり」を押すまで数えます(最大12時間)。")
@@ -627,7 +627,7 @@ struct AchievementsModal: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.subheadline.bold())
-                Text(String(format: "%dh %02dm", minutes / 60, minutes % 60)).font(.headline.monospacedDigit())
+                Text(timeLabel(Double(minutes * 60))).font(.headline.monospacedDigit())
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(Color.focusCard, in: RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? model.timerTint : .clear, lineWidth: 2))

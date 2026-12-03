@@ -287,7 +287,7 @@ struct RecordEditorSheet: View {
                 Section {
                     Picker("科目", selection: $subject) { ForEach(model.state.tagList) { Text($0.name).tag($0.name) } }
                     DatePicker("始めた時刻", selection: $start, in: dayStart...min(dayEnd, Date()), displayedComponents: .hourAndMinute)
-                    Stepper("\(minutes) min", value: $minutes, in: 1...720, step: 5)
+                    Stepper(timeLabel(Double(minutes * 60)), value: $minutes, in: 1...720, step: 5)
                     Button("記録を足す") {
                         let end = min(start.addingTimeInterval(Double(minutes * 60)), Date())
                         guard end > start else { return }
