@@ -274,6 +274,17 @@ enum DogRenderer {
         return zip(a, b).map { p, q in pt(Double(p.x) + Double(q.x - p.x) * t, Double(p.y) + Double(q.y - p.y) * t) }
     }
 
+    /// 点のまん中
+    static func center(_ a: [CGPoint]) -> CGPoint {
+        guard !a.isEmpty else { return .zero }
+        let sx = a.reduce(0.0) { $0 + Double($1.x) }, sy = a.reduce(0.0) { $0 + Double($1.y) }
+        return pt(sx / Double(a.count), sy / Double(a.count))
+    }
+    /// 部品を、まん中から大きくしたり小さくしたりする(透けさせずに出し入れするため)
+    static func grown(_ a: [CGPoint], _ g: Double, around c: CGPoint) -> [CGPoint] {
+        guard g < 0.999 else { return a }
+        return a.map { pt(Double(c.x) + (Double($0.x) - Double(c.x)) * g, Double(c.y) + (Double($0.y) - Double(c.y)) * g) }
+    }
     static func shifted(_ a: [CGPoint], dx: Double = 0, dy: Double = 0) -> [CGPoint] {
         guard dx != 0 || dy != 0 else { return a }
         return a.map { pt(Double($0.x) + dx, Double($0.y) + dy) }
@@ -406,9 +417,11 @@ enum DogRenderer {
         let heart = p["heart"]
 
         // 耳(体の後ろ。立ち耳に変形し、玉といっしょに回る)
+        // ハートに変わるときは、透けずに小さくなって消える
+        let bodyGrow = 1 - heart
         var earCtx = context
-        earCtx.opacity = 1 - heart
         earCtx.translateBy(x: cx, y: cy)
+        earCtx.scaleBy(x: max(0.001, bodyGrow), y: max(0.001, bodyGrow))
         earCtx.rotate(by: .degrees(p.roll))
         earCtx.translateBy(x: -cx, y: -cy)
         let up = p["earUp"]
@@ -417,7 +430,7 @@ enum DogRenderer {
             earL = mix(earL, l, p[name])
             earR = mix(earR, r, p[name])
         }
-        for ear in [earL, earR] {
+        for ear in [earL, earR] where bodyGrow > 0.01 {
             earCtx.stroke(polyline(smooth(ear, 30)), with: .color(fur),
                           style: StrokeStyle(lineWidth: 26, lineCap: .round, lineJoin: .round))
         }
@@ -429,12 +442,18 @@ enum DogRenderer {
             body.addEllipse(in: CGRect(x: 190 - cheek, y: 840 - cheek, width: cheek * 2, height: cheek * 2))
             body.addEllipse(in: CGRect(x: 1010 - cheek, y: 860 - cheek, width: cheek * 2, height: cheek * 2))
         }
-        var bodyCtx = context
-        bodyCtx.opacity = 1 - heart
-        bodyCtx.fill(body, with: .color(fur))
+        if bodyGrow > 0.01 {
+            var bodyCtx = context
+            bodyCtx.translateBy(x: cx, y: cy)
+            bodyCtx.scaleBy(x: bodyGrow, y: bodyGrow)
+            bodyCtx.translateBy(x: -cx, y: -cy)
+            bodyCtx.fill(body, with: .color(fur))
+        }
         if heart > 0.01 {
             var heartCtx = context
-            heartCtx.opacity = heart
+            heartCtx.translateBy(x: cx, y: cy)
+            heartCtx.scaleBy(x: heart, y: heart)
+            heartCtx.translateBy(x: -cx, y: -cy)
             heartCtx.fill(heartBody, with: .color(heartPink))
         }
 
@@ -442,36 +461,39 @@ enum DogRenderer {
         let v = View3D(pose: p, hop: hop)
         func strokeStyle(_ w: Double) -> StrokeStyle { StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round) }
         func faceLayer(_ pts: [CGPoint], _ visible: Double, width: Double, fill: Color? = nil, stroke: Color? = nil,
-                       closed: Bool = false) {
-            guard visible > 0.01, let result = ballPath(pts, v, closed: closed) else { return }
+                       closed: Bool = false, around: CGPoint? = nil) {
+            // 出たり消えたりするときは、透けずに、まん中から大きく・小さくなる
+            let g = min(1, visible)
+            guard g > 0.02, let result = ballPath(grown(pts, g, around: around ?? center(pts)), v, closed: closed) else { return }
             let (shape, zmin) = result
             var c = context
-            c.opacity = min(1, visible) * max(0, min(1, (zmin - 0.04) / 0.2))   // 玉の端ではふわっと消える
+            c.opacity = max(0, min(1, (zmin - 0.04) / 0.2))   // 玉の端(うしろへ回りこむところ)だけ、ふわっと消える
             // 玉のふちへ回るほど、線も細く(奥へ回りこんで見えるように)
             let thin: Double = 0.6 + 0.4 * max(0, min(1, zmin / 0.7))
             if let fill { c.fill(shape, with: .color(fill)) }
-            if let stroke, width > 0 { c.stroke(shape, with: .color(stroke), style: strokeStyle(width * thin)) }
+            if let stroke, width > 0 { c.stroke(shape, with: .color(stroke), style: strokeStyle(width * thin * g)) }
         }
         func decos(onFace: Bool, under: Bool) {
             for d in DogSpec.decos where d.onFace == onFace && d.under == under {
                 let visible = p[d.param]
-                guard visible > 0.01 else { continue }
+                guard visible > 0.02 else { continue }
+                // 飾り全体のまん中から、いっしょに大きくなる
+                let g = min(1, visible)
+                let mid = center(d.shapes.flatMap(\.pts))
                 for s in d.shapes {
                     let fill = color(s.fill, fur: fur, ink: ink), stroke = color(s.stroke, fur: fur, ink: ink)
                     if onFace {
-                        faceLayer(s.pts, visible, width: s.width, fill: fill, stroke: stroke, closed: s.closed)
+                        faceLayer(s.pts, visible, width: s.width, fill: fill, stroke: stroke, closed: s.closed, around: mid)
                     } else {
-                        var pts = s.pts
+                        var pts = grown(s.pts, g, around: mid)
                         if d.spin != 0 {
                             let a = t * d.spin, ca = cos(a), sa = sin(a)
                             pts = pts.map { pt(640 + (Double($0.x) - 640) * ca - (Double($0.y) - 700) * sa,
                                                700 + (Double($0.x) - 640) * sa + (Double($0.y) - 700) * ca) }
                         }
                         let shape = polyline(pts, closed: s.closed)
-                        var c = context
-                        c.opacity = min(1, visible)
-                        if let fill { c.fill(shape, with: .color(fill)) }
-                        if let stroke, s.width > 0 { c.stroke(shape, with: .color(stroke), style: strokeStyle(s.width)) }
+                        if let fill { context.fill(shape, with: .color(fill)) }
+                        if let stroke, s.width > 0 { context.stroke(shape, with: .color(stroke), style: strokeStyle(s.width * g)) }
                     }
                 }
             }
