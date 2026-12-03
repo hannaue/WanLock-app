@@ -142,7 +142,8 @@ struct QuickBlockView: View {
         VStack(spacing: 22) {
             tagPill(enabled: false).padding(.top, 8)
             Spacer(minLength: 0)
-            FillDog(ratio: fillRatio(now: now, phase: phase, done: done, goal: goal)).frame(width: 150, height: 150)
+            // 統計のメーターと同じ、今日の目標の進み具合(集中中も休憩中も同じ意味)
+            FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                 .lookOnTap { model.tapDog() }
             Text(clockText(display(now: now, phase: phase), hours: false))
                 .font(.system(size: 88, weight: .bold)).monospacedDigit()
@@ -217,17 +218,6 @@ struct QuickBlockView: View {
     var title: String {
         if model.paused { return "一時停止中" }
         switch model.state.phase(at: Date()) { case "focus": return "集中中"; case "rest": return "休憩中"; default: return "すぐ集中" }
-    }
-    func fillRatio(now: Date, phase: String, done: Double, goal: Double) -> Double {
-        if let session = model.state.session, phase == "focus", session.countUp != true {
-            let total = session.focusEnd.timeIntervalSince(session.start)
-            return total > 0 ? min(1, max(0, now.timeIntervalSince(session.start) / total)) : 0
-        }
-        if let session = model.state.session, phase == "rest" {
-            let total = session.restEnd.timeIntervalSince(session.focusEnd)
-            return total > 0 ? min(1, max(0, session.restEnd.timeIntervalSince(now) / total)) : 0
-        }
-        return goal > 0 ? min(1, done / goal) : 0
     }
     func display(now: Date, phase: String) -> Double {
         guard let session = model.state.session else { return Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60) }

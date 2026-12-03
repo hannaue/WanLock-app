@@ -285,7 +285,8 @@ struct MeterScroller: View {
         let isNow = offset == 0
         VStack(spacing: 8) {
             Spacer(minLength: 0)
-            FillDog(ratio: ratio(interval(offset)), reacts: isSelected).frame(width: isSelected ? 150 : 62, height: isSelected ? 150 : 62)
+            // 並んでいるワンちゃんは全部、同じ時計でそろって動く(出てくるときの動きはなし)
+            FillDog(ratio: ratio(interval(offset)), reacts: isSelected, moves: true, intro: false).frame(width: isSelected ? 150 : 62, height: isSelected ? 150 : 62)
                 .frame(width: cellWidth, height: 150, alignment: .bottom)
             Text(label(offset)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(isSelected ? Color.themeCard : Color.wanText)
@@ -310,7 +311,7 @@ struct DogPie: View {
                 DogFace(tint: Color(UIColor.systemGray4), expression: parts.isEmpty ? .sleepy : .lookUp)
                 ForEach(parts.indices.reversed(), id: \.self) { i in
                     DogFace(tint: parts[i].color, expression: .lookUp)
-                        .mask(alignment: .bottom) { Rectangle().frame(height: cumulative[i] >= 0.999 ? h : h * (0.08 + 0.8 * cumulative[i])) }
+                        .mask(alignment: .bottom) { Rectangle().frame(height: FillDog.level(cumulative[i], height: h)) }
                 }
             }
         }

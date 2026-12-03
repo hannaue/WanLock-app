@@ -314,6 +314,14 @@ struct FillDog: View {
     var ratio: Double
     /// タップなど、その場の反応を出すか
     var reacts = true
+    /// 息をするなどの動きをするか(指定しなければ reacts と同じ)
+    var moves: Bool? = nil
+    /// 出てくるときの、ぽよんとした動き
+    var intro = true
+    /// 色がたまる高さ。体は絵の下から約9%〜81%にある(DogSpec.body の形から計算)
+    static func level(_ ratio: Double, height h: CGFloat) -> CGFloat {
+        ratio >= 0.999 ? h : h * (0.09 + 0.72 * max(0, min(1, ratio)))
+    }
     var face: DogExpression {
         if reacts, let reaction = model.dogReaction { return reaction }
         // 反応がないときは、目標の進み具合で決める
@@ -326,11 +334,11 @@ struct FillDog: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
-            // ワンちゃんの体は、絵の上から約12%〜92%にある
-            let filled = ratio >= 1 ? h : h * (0.08 + 0.8 * max(0, min(1, ratio)))
+            let filled = Self.level(ratio, height: h)
+            // 灰色と色つきの2匹を重ねる(同じ時計で動くので、ずれない)
             ZStack {
-                DogFace(tint: Color(UIColor.systemGray4), animated: reacts, expression: face)
-                DogFace(tint: model.timerTint, animated: reacts, expression: face)
+                DogFace(tint: Color(UIColor.systemGray4), animated: moves ?? reacts, expression: face, intro: intro)
+                DogFace(tint: model.timerTint, animated: moves ?? reacts, expression: face, intro: intro)
                     .mask(alignment: .bottom) { Rectangle().frame(height: filled) }
             }
             .animation(.easeInOut(duration: 0.8), value: ratio)
