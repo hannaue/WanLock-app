@@ -134,12 +134,17 @@ struct DogFace: View {
                            sway: animated ? 1 : sin(.pi * live.progress), live: true)
                 }
             } else {
-                canvas(pose: target.pose, time: 0, progress: 1, sway: 0, live: false)
+                // 切り替えが始まる直前も、今の表情のまま(新しい表情が一瞬ぱっと出ないように)
+                canvas(pose: basePose(at: Date()).pose, time: 0, progress: 1, sway: 0, live: false)
             }
         }
         // 出てくるときに大きさを変えたり、急に横を向いたりしない(大きさがばらばらに見えるため)
         .onDisappear { visible = false }
-        .onAppear { visible = true }
+        .onAppear {
+            visible = true
+            // 今の表情を覚えておく(最初の切り替えから、なめらかに変わるように)
+            if toExpression == nil { toExpression = target }
+        }
         .onChange(of: look) { old, _ in
             let rest = lookOffset(old, at: Date())
             lookYaw = rest.yaw
@@ -151,8 +156,10 @@ struct DogFace: View {
                 if Date().timeIntervalSince(changedAt) >= Self.duration { transitioning = false }
             }
         }
-        .onChange(of: target) { _, newValue in
+        .onChange(of: target) { old, newValue in
             let now = Date()
+            // 前の表情から、今の途中の形のまま、なめらかに続ける(ぱっと変わらないように)
+            if toExpression == nil { toExpression = old }
             fromPose = basePose(at: now).pose
             toExpression = newValue
             changedAt = now
