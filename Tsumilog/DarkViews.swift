@@ -44,8 +44,8 @@ struct RootView: View {
     @State private var noDelete = false
     @ObservedObject private var actions = QuickActions.shared
     var body: some View {
-        // スクリーンタイムを許可していないとアプリに入れない(はじめての画面へ)
-        if model.state.onboarded != true || !model.authorized {
+        // はじめての画面は、いちばん最初に開いたときだけ(そのあとは、許可がなくても出さない)
+        if model.state.onboarded != true {
             OnboardingView().preferredColorScheme(appearanceIsDark(model.state.appearance, at: Date()) ? .dark : .light)
         } else { main }
     }
