@@ -1,0 +1,168 @@
+# 開発用ビルドを作って、iPhone に入れるためのページへ置きます。
+# Actions タブの「Dev Build」→「Run workflow」で手動で動かします。
+# 必要な Secrets は docs/DEV_BUILD.md を見てください。
+name: Dev Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Mac の種類(混んでいるときは別のものに)"
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-26, macos-15]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 45
+    env:
+      # 番号や名前はすべて Secrets から(ログでは *** になる)
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      INSTALL_DOMAIN: ${{ secrets.INSTALL_DOMAIN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      MARKETING_VERSION: "1.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      # 前の置き場所の 63 の続きから数える
+      - name: Build number
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 63))" >> "$GITHUB_ENV"
+
+      - name: Check secrets
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          DEV_CERT_P12: ${{ secrets.DEV_CERT_P12 }}
+          DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD }}
+          INSTALL_PATH_TOKEN: ${{ secrets.INSTALL_PATH_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          missing=""
+          for n in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID INSTALL_DOMAIN VERCEL_ORG_ID VERCEL_PROJECT_ID ASC_KEY_P8 DEV_CERT_P12 DEV_CERT_PASSWORD INSTALL_PATH_TOKEN VERCEL_TOKEN; do
+            if [ -z "${!n}" ]; then missing="$missing $n"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::Secrets が足りません:$missing(docs/DEV_BUILD.md を参照)"; exit 1; fi
+
+      - name: Install signing certificate and API key
+        env:
+          DEV_CERT_P12: ${{ secrets.DEV_CERT_P12 }}
+          DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KC_PW="$(uuidgen)"
+          security create-keychain -p "$KC_PW" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KC_PW" "$KEYCHAIN"
+          echo "$DEV_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dev.p12"
+          security import "$RUNNER_TEMP/dev.p12" -P "$DEV_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KC_PW" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed 's/"//g')
+          rm "$RUNNER_TEMP/dev.p12"
+          security find-identity -v -p codesigning "$KEYCHAIN" | tail -1
+          mkdir -p "$RUNNER_TEMP/keys"
+          echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+
+      - name: Install development profiles
+        # 登録済みの iPhone と証明書を含む開発用プロファイルを、API で作り直して入れる
+        run: |
+          ASC_KEY_PATH="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" python3 tools/apple_setup.py profiles \
+            --install "$HOME/Library/MobileDevice/Provisioning Profiles:$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+
+      - name: Use Xcode 26 (Liquid Glass needs the iOS 26 SDK)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1); fi
+          echo "Using $X"; sudo xcode-select -s "$X"
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Generate Xcode project (signed)
+        env:
+          SIGN_IDENTITY: Apple Development
+          APP_PROFILE: WanLock Dev App
+          EXT_PROFILE: WanLock Dev Monitor
+          REPORT_PROFILE: WanLock Dev Report
+          WIDGET_PROFILE: WanLock Dev Widgets
+          SHIELD_PROFILE: WanLock Dev Shield
+          SHIELD_ACTION_PROFILE: WanLock Dev Shield Action
+        run: python3 tools/genproj.py
+
+      - name: Archive
+        run: |
+          set -o pipefail
+          # 公開のログに端末や証明書の情報を出さない。失敗したときはエラーの行だけ出す
+          mkdir -p build
+          xcodebuild archive \
+            -project Tsumilog.xcodeproj \
+            -scheme Tsumilog \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/WanLock.xcarchive > build/archive.log 2>&1 \
+            || { grep -E "error:|FAILED" build/archive.log | sort -u | head -40; exit 1; }
+
+      - name: Export development IPA
+        run: |
+          set -o pipefail
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>debugging</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Development</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>thinning</key><string>&lt;none&gt;</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.wanlock.app</key><string>WanLock Dev App</string>
+              <key>com.wanlock.app.monitor</key><string>WanLock Dev Monitor</string>
+              <key>com.wanlock.app.report</key><string>WanLock Dev Report</string>
+              <key>com.wanlock.app.widgets</key><string>WanLock Dev Widgets</string>
+              <key>com.wanlock.app.shield</key><string>WanLock Dev Shield</string>
+              <key>com.wanlock.app.shieldaction</key><string>WanLock Dev Shield Action</string>
+            </dict>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/WanLock.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist build/ExportOptions.plist > build/export.log 2>&1 \
+            || { grep -E "error:|FAILED" build/export.log | sort -u | head -20; exit 1; }
+          mv build/export/*.ipa build/export/WanLock.ipa
+
+      - name: Make install page
+        env:
+          INSTALL_PATH_TOKEN: ${{ secrets.INSTALL_PATH_TOKEN }}
+        run: |
+          python3 tools/make_install_page.py \
+            --ipa build/export/WanLock.ipa \
+            --out dist \
+            --base-url "https://$INSTALL_DOMAIN/$INSTALL_PATH_TOKEN" \
+            --version "$MARKETING_VERSION" \
+            --build "$BUILD_NUMBER"
+
+      - name: Deploy install page (Vercel)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npx --yes vercel@latest deploy dist --prod --yes --token "$VERCEL_TOKEN" > /dev/null 2> deploy.log \
+            || { echo "::error::Vercel に置けませんでした"; grep -E "^Error" deploy.log | head -3; exit 1; }
+          echo "### インストールページを更新しました" >> "$GITHUB_STEP_SUMMARY"
+          echo "iPhone の Safari で、いつものインストールページを開いてください(ビルド $BUILD_NUMBER)。" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+          rm -rf "$RUNNER_TEMP/keys"

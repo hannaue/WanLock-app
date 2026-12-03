@@ -1,0 +1,45 @@
+# クラウドの Mac で WanLock をビルドして、コンパイルが通るか確かめます。
+# (署名・iPhoneへの配布は、Apple Developer Program に登録したあとに追加します)
+name: iOS Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Xcode 26 (Liquid Glass needs the iOS 26 SDK)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1); fi
+          echo "Using $X"; sudo xcode-select -s "$X"
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Generate Xcode project
+        run: python3 tools/genproj.py
+
+      - name: Build (unsigned, iOS device)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Tsumilog.xcodeproj \
+            -scheme Tsumilog \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log
+
+
+      - name: Show compile errors
+        if: failure()
+        run: |
+          grep -E "error: " build.log | sed -E 's#.*/WanLock/WanLock/##' | sort -u | head -40 | while read -r line; do echo "::error::$line"; done

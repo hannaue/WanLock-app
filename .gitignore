@@ -1,0 +1,19 @@
+# tools/genproj.py が作るので管理しない
+*.xcodeproj/
+# ビルド成果物
+build/
+dist/
+DerivedData/
+*.ipa
+*.dSYM.zip
+# macOS
+.DS_Store
+# 署名関連・秘密の値(絶対にコミットしない)
+.secrets/
+*.p12
+*.mobileprovision
+*.p8
+*.cer
+*.csr
+*.pem
+.vercel/

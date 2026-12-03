@@ -1,0 +1,650 @@
+import SwiftUI
+import FamilyControls
+
+func hexColor(_ hex: String) -> Color {
+    let clean = hex.replacingOccurrences(of: "#", with: "")
+    guard clean.count == 6, let v = UInt32(clean, radix: 16) else { return .gray }
+    return Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
+}
+
+/// 左から順に並べて、はみ出したら次の行へ
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 10
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width { x = 0; y += row + spacing; row = 0 }
+            x += size.width + spacing; row = max(row, size.height)
+        }
+        return CGSize(width: width, height: y + row)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
+            view.place(at: CGPoint(x: x, y: y), proposal: .init(size))
+            x += size.width + spacing; row = max(row, size.height)
+        }
+    }
+}
+
+/// 目盛りを横にすべらせて数を選ぶ
+struct RulerPicker: View {
+    let values: [Int]
+    @Binding var value: Int
+    var label: (Int) -> String = { "\($0)" }
+    var major: (Int) -> Bool = { _ in true }
+    var tint: Color = .themeAccent
+    var step: CGFloat = 64
+    @State private var position: Int?
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 0) {
+                    ForEach(values, id: \.self) { v in
+                        let selected = v == (position ?? value)
+                        VStack(spacing: 14) {
+                            Text(major(v) || selected ? label(v) : " ")
+                                .font(.system(size: selected ? 54 : 30, weight: .bold))
+                                .foregroundStyle(selected ? tint : Color.wanText.opacity(0.35))
+                                .lineLimit(1).minimumScaleFactor(0.4).frame(height: 64)
+                            Capsule().fill(selected ? tint : Color.wanText.opacity(0.3))
+                                .frame(width: 7, height: major(v) ? 64 : 40)
+                        }.frame(width: step).id(v)
+                    }
+                }.scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $position, anchor: .center)
+            .contentMargins(.horizontal, (geo.size.width - step) / 2, for: .scrollContent)
+            .onAppear { position = value }
+            .onChange(of: position) { _, new in if let new, new != value { value = new; UISelectionFeedbackGenerator().selectionChanged() } }
+            .onChange(of: value) { _, new in if position != new { withAnimation { position = new } } }
+        }.frame(height: 160)
+            .overlay(alignment: .bottom) { Image(systemName: "triangle.fill").font(.title2).foregroundStyle(tint.opacity(0.5)).offset(y: 34) }
+    }
+}
+
+struct QuickBlockView: View {
+    @EnvironmentObject var model: StudyModel
+    @State private var target = false
+    @State private var tags = false
+    @State private var noise = false
+    @State private var settings = false
+    @State private var apps = false
+    @State private var finish = false
+    @State private var info = false
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                // 上の文字はいつも「すぐ集中」で、大きさと場所はほかのタブと同じ(状態が変わっても動かない)
+                Text("すぐ集中").font(.largeTitle.bold()).foregroundStyle(Color.wanText).lineLimit(1)
+                Spacer()
+                Button { noise = true } label: {
+                    Image(systemName: model.state.noise.flatMap(NoiseKind.init(rawValue:)).map { $0 == .off ? "headphones" : $0.symbol } ?? "headphones")
+                        .font(.title3.bold()).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
+                }.accessibilityLabel("環境音")
+                // 集中中は押せないだけで、場所はそのまま(文字がずれないように)
+                Button { settings = true } label: {
+                    Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
+                }.accessibilityLabel("集中の設定").disabled(model.state.session != nil).opacity(model.state.session == nil ? 1 : 0)
+            }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                // 一時停止中は、止めた時刻のまま
+                let now = model.state.session?.pausedAt ?? context.date
+                let phase = model.state.phase(at: now)
+                let today = Calendar.current.dateInterval(of: .day, for: now)!
+                let done = studySeconds(visibleRecords(model.state, now: now), in: today)
+                let goal = Double(model.state.goalMinutes(on: now) * 60)
+                if model.state.session == nil {
+                    idle(now: now, done: done, goal: goal)
+                } else {
+                    running(now: now, phase: phase, done: done, goal: goal)
+                }
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sheet(isPresented: $target) { TargetEditorView() }
+        .sheet(isPresented: $tags) { TagPickerView() }
+        .sheet(isPresented: $noise) { NoiseSheet() }
+        .sheet(isPresented: $settings) { FocusSettingsSheet() }
+        .sheet(isPresented: $apps) { AllowedAppsSheet() }
+    }
+    /// 始める前: 今日の目標・タグ・ワンちゃん・アプリ・スタート
+    func idle(now: Date, done: Double, goal: Double) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 24) {
+                    TargetCard(seconds: done, goal: goal) { target = true }
+                    tagPill(enabled: true)
+                    VStack(spacing: 6) {
+                        FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
+                            .lookOnTap { model.tapDog() }
+                        Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
+                            .font(.system(size: 88, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.5)
+                    }
+                    Button { apps = true } label: { appsRow }.buttonStyle(.plain)
+                    if !model.authorized {
+                        Text("ブロックするには、スクリーンタイムの許可が必要です").font(.caption).foregroundStyle(Color.wanMuted)
+                    }
+                }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 20)
+            }
+            Button { Task { await model.start() } } label: {
+                Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 190, height: 72).liquidGlass(Capsule(), tint: Color.themeAccent)
+            }.padding(.bottom, 110)
+        }
+    }
+    /// 集中中・休憩中・一時停止中: 情報は少なく(タグ・ワンちゃん・時間・アプリ)
+    func running(now: Date, phase: String, done: Double, goal: Double) -> some View {
+        VStack(spacing: 22) {
+            tagPill(enabled: false).padding(.top, 8)
+            Spacer(minLength: 0)
+            FillDog(ratio: fillRatio(now: now, phase: phase, done: done, goal: goal)).frame(width: 150, height: 150)
+                .lookOnTap { model.tapDog() }
+            Text(clockText(display(now: now, phase: phase), hours: false))
+                .font(.system(size: 88, weight: .bold)).monospacedDigit()
+                .foregroundStyle(model.paused ? Color.wanMuted : model.timerTint).lineLimit(1).minimumScaleFactor(0.5)
+            // 今日の目標までの進み具合(集中しているあいだも、1秒ずつ増える)
+            HStack(spacing: 6) {
+                Image(systemName: "flame").foregroundStyle(model.timerTint)
+                // 秒まで出して、1秒ごとに増えるのが見えるように
+                Text("今日 " + clockText(done)).monospacedDigit()
+                Text("/ 目標 " + timeLabel(goal)).foregroundStyle(Color.wanMuted)
+            }.font(.headline)
+            appsRow
+            Spacer(minLength: 0)
+            controls(phase: phase).padding(.bottom, 110)
+        }.padding(.horizontal, 20)
+    }
+    /// 下のボタン: 集中中は「一時停止」、止めたら「長押しで終える」と「再開」
+    @ViewBuilder func controls(phase: String) -> some View {
+        if model.paused {
+            HStack(alignment: .top) {
+                VStack(spacing: 12) {
+                    Text("長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
+                    HoldButton(symbol: "stop", size: 78) { model.stop() }
+                }.frame(maxWidth: .infinity)
+                VStack(spacing: 12) {
+                    Text("再開").font(.subheadline).foregroundStyle(Color.wanMuted)
+                    Button { Task { await model.resume() } } label: {
+                        Image(systemName: "play").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 78, height: 78).background(model.timerTint, in: Circle())
+                    }.accessibilityLabel("再開")
+                }.frame(maxWidth: .infinity)
+            }
+        } else if phase == "rest" || model.state.session?.countUp == true {
+            VStack(spacing: 12) {
+                Text(phase == "rest" ? "長押しで休憩を終える" : "長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
+                HoldButton(symbol: "stop", size: 78) { model.stop() }
+            }
+        } else if model.lockedOut {
+            VStack(spacing: 8) {
+                Image(systemName: "lock").font(.title)
+                Text("ロックアウト中").font(.subheadline.bold())
+            }.foregroundStyle(Color.wanMuted).frame(height: 96)
+        } else {
+            HStack {
+                Spacer()
+                Button { model.pause() } label: {
+                    Image(systemName: "pause").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 90, height: 90).background(model.timerTint, in: Circle())
+                }.accessibilityLabel("一時停止")
+                Spacer()
+            }
+        }
+    }
+    func tagPill(enabled: Bool) -> some View {
+        Button { tags = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "tag").foregroundStyle(hexColor(model.state.tagColor(model.state.session?.subject ?? model.state.subject)))
+                Text(model.state.session?.subject ?? model.state.subject).lineLimit(1)
+            }.font(.title3).foregroundStyle(Color.wanText).padding(.horizontal, 24).padding(.vertical, 14)
+                .liquidGlass(Capsule())
+        }.buttonStyle(.plain).disabled(!enabled).accessibilityLabel("科目タグ")
+    }
+    var appsRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock")
+            ForEach(Array(model.state.focusApps.applicationTokens.prefix(3)), id: \.self) { token in Label(token).labelStyle(.iconOnly).frame(width: 24, height: 24) }
+            Text(model.state.focusApps.applicationTokens.isEmpty ? "すべてのアプリをブロック" : "すべてブロック・\(model.state.focusApps.applicationTokens.count)個だけ使える")
+            if model.state.session == nil { Image(systemName: "chevron.right").font(.caption) }
+        }.font(.headline).foregroundStyle(Color.wanText).frame(minHeight: 44)
+    }
+    var title: String {
+        if model.paused { return "一時停止中" }
+        switch model.state.phase(at: Date()) { case "focus": return "集中中"; case "rest": return "休憩中"; default: return "すぐ集中" }
+    }
+    func fillRatio(now: Date, phase: String, done: Double, goal: Double) -> Double {
+        if let session = model.state.session, phase == "focus", session.countUp != true {
+            let total = session.focusEnd.timeIntervalSince(session.start)
+            return total > 0 ? min(1, max(0, now.timeIntervalSince(session.start) / total)) : 0
+        }
+        if let session = model.state.session, phase == "rest" {
+            let total = session.restEnd.timeIntervalSince(session.focusEnd)
+            return total > 0 ? min(1, max(0, session.restEnd.timeIntervalSince(now) / total)) : 0
+        }
+        return goal > 0 ? min(1, done / goal) : 0
+    }
+    func display(now: Date, phase: String) -> Double {
+        guard let session = model.state.session else { return Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60) }
+        if session.countUp == true { return now.timeIntervalSince(session.start) }
+        let end = phase == "focus" ? session.focusEnd : session.restEnd
+        return max(0, ceil(end.timeIntervalSince(now)))
+    }
+    @ViewBuilder var mainButton: some View {
+        if model.state.session == nil {
+            Button { Task { await model.start() } } label: {
+                Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 170, height: 76).liquidGlass(Capsule(), tint: Color.themeAccent)
+            }
+        } else if model.lockedOut {
+            VStack(spacing: 4) { Image(systemName: "lock"); Text("ロックアウト中").font(.caption.bold()) }
+                .foregroundStyle(Color.wanMuted).frame(width: 170, height: 76).background(Color.focusCard, in: Capsule())
+        } else {
+            Button { if model.state.session?.countUp == true { model.stop() } else { finish = true } } label: {
+                Text(model.state.session?.countUp == true ? "おわり" : "やめる").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 170, height: 76).liquidGlass(Capsule(), tint: Color.themeAccent)
+            }
+        }
+    }
+    func circleButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3.bold()).foregroundStyle(Color.wanMuted).frame(width: 60, height: 60)
+                .background(Color.focusCard, in: Circle()).shadow(color: .black.opacity(0.1), radius: 8, y: 3)
+        }.accessibilityLabel(label)
+    }
+}
+
+/// 今日の目標と進み具合
+struct TargetCard: View {
+    @EnvironmentObject var model: StudyModel
+    var seconds: Double
+    var goal: Double
+    var edit: () -> Void
+    var body: some View {
+        let ratio = goal > 0 ? min(1, seconds / goal) : 0
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("今日の目標").font(.subheadline.bold()).foregroundStyle(Color.wanMuted)
+                Spacer()
+                DogFace(tint: model.timerTint, expression: model.dogExpression).frame(width: 28, height: 28)
+                Text("進み具合").font(.subheadline.bold()).foregroundStyle(Color.wanMuted)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "flame").foregroundStyle(Color.themeAccent)
+                Text(clockText(seconds)).font(.title.bold().monospacedDigit()).foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.6)
+                Text("/ " + clockText(goal)).font(.headline.monospacedDigit()).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.6)
+                Button(action: edit) { Image(systemName: "pencil.line").foregroundStyle(model.timerTint) }.accessibilityLabel("目標を変える")
+                Spacer()
+                Text("\(Int(ratio * 100))").font(.title.bold()) + Text("%").font(.subheadline)
+            }
+        }.padding(.horizontal, 4)
+    }
+}
+
+/// 目標の時間(平日と週末)
+struct TargetEditorView: View {
+    @EnvironmentObject var model: StudyModel
+    @Environment(\.dismiss) var dismiss
+    @State private var weekend = Calendar.current.isDateInWeekend(Date())
+    @State private var weekday = 100
+    @State private var weekendValue = 100
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 30) {
+                Spacer()
+                GoalDog(minutes: weekend ? weekendValue : weekday).frame(height: 200)
+                RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: weekend ? $weekendValue : $weekday,
+                            label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
+                Text("min").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 20)
+                Spacer()
+                HStack(spacing: 16) {
+                    choice("平日", weekday, selected: !weekend) { weekend = false }
+                    choice("週末", weekendValue, selected: weekend) { weekend = true }
+                }.padding(.horizontal, 24)
+                Button {
+                    model.save { $0.goalWeekday = weekday; $0.goalWeekend = weekendValue; $0.dailyGoal = weekday }
+                    model.settingsChanged(); dismiss()
+                } label: {
+                    Text("決定").font(.title3.bold()).foregroundStyle(Color.themeAccent).frame(width: 200, height: 64).liquidGlass(Capsule(), tint: Color.themeAccent)
+                }.padding(.bottom, 20)
+            }
+            .greenNavigationTitle("目標の時間")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Image(systemName: "chevron.left") }.accessibilityLabel("戻る") } }
+            .onAppear {
+                weekday = model.state.goalWeekday ?? model.state.dailyGoal
+                weekendValue = model.state.goalWeekend ?? model.state.dailyGoal
+            }
+        }
+    }
+    func choice(_ title: String, _ minutes: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(title, systemImage: selected ? "checkmark.circle" : "circle").font(.headline).foregroundStyle(selected ? model.timerTint : Color.wanMuted)
+                Text(String(format: "%dh %02dm", minutes / 60, minutes % 60)).font(.title3.bold().monospacedDigit()).foregroundStyle(model.timerTint)
+                    .frame(maxWidth: .infinity).padding(.vertical, 14).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 18))
+            }
+        }.buttonStyle(.plain)
+    }
+}
+
+/// 科目タグを選ぶ(はじめてのときは、学生かどうかを聞く)
+struct TagPickerView: View {
+    @EnvironmentObject var model: StudyModel
+    @Environment(\.dismiss) var dismiss
+    @State private var adding = false
+    @State private var newName = ""
+    @State private var manage = false
+    @State private var chooseKind = false
+    var body: some View {
+        NavigationStack {
+            Group {
+                if model.state.userKind == nil || chooseKind { kindChooser } else { tagList }
+            }
+            .greenNavigationTitle(model.state.userKind == nil || chooseKind ? "あなたについて" : "科目タグを選ぶ")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
+                if model.state.userKind != nil && !chooseKind {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { chooseKind = true } label: { Image(systemName: model.state.userKind == "worker" ? "laptopcomputer" : "graduationcap") }.accessibilityLabel("学生かどうかを変える")
+                    }
+                }
+            }
+            .alert("新しいタグ", isPresented: $adding) {
+                TextField("名前", text: $newName)
+                Button("追加") {
+                    let name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+                    guard !name.isEmpty else { return }
+                    model.save {
+                        var list = $0.tagList
+                        if !list.contains(where: { $0.name == name }) { list.append(StudyTag(name: name, colorHex: StudyTag.palette[list.count % StudyTag.palette.count])) }
+                        $0.tags = list; $0.subject = name
+                    }
+                    newName = ""
+                }
+                Button("キャンセル", role: .cancel) { newName = "" }
+            }
+            .sheet(isPresented: $manage) { TagManagerView() }
+        }.presentationDetents([.large])
+    }
+    var tagList: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                Text("タグはいつでも変えられます").font(.subheadline).foregroundStyle(Color.wanMuted)
+                FlowLayout(spacing: 12) {
+                    Button { adding = true } label: { chip(Image(systemName: "plus.square"), "タグを追加", selected: false) }
+                    ForEach(model.state.tagList) { tag in
+                        Button {
+                            model.save { $0.subject = tag.name }; dismiss()
+                        } label: { chip(Image(systemName: tag.name == model.state.subject ? "checkmark.circle" : "tag").foregroundStyle(hexColor(tag.colorHex)), tag.name, selected: tag.name == model.state.subject, color: hexColor(tag.colorHex)) }
+                    }
+                }
+                Button { manage = true } label: { Label("タグを整理する", systemImage: "tag") }.foregroundStyle(Color.wanMuted).padding(.top, 20)
+                Button { dismiss() } label: {
+                    Text("決定").font(.title3.bold()).foregroundStyle(Color.themeAccent).frame(maxWidth: .infinity, minHeight: 58).liquidGlass(Capsule(), tint: Color.themeAccent)
+                }.padding(.top, 8)
+            }.padding(24)
+        }
+    }
+    func chip(_ icon: some View, _ text: String, selected: Bool, color: Color? = nil) -> some View {
+        HStack(spacing: 8) { icon; Text(text) }.font(.title3).foregroundStyle(Color.wanText)
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .background(Color.focusCard, in: Capsule())
+            .overlay(Capsule().stroke(selected ? (color ?? model.timerTint) : .clear, lineWidth: 2.5))
+    }
+    var kindChooser: some View {
+        VStack(spacing: 24) {
+            Text("あなたに合ったタグを用意します").font(.subheadline).foregroundStyle(Color.wanMuted)
+            HStack(spacing: 16) {
+                kindButton("worker", "laptopcomputer", "社会人など")
+                kindButton("student", "graduationcap", "学生")
+            }
+            Spacer()
+        }.padding(24)
+    }
+    func kindButton(_ kind: String, _ symbol: String, _ title: String) -> some View {
+        Button {
+            model.save {
+                // まだタグを自分で変えていなければ、選んだほうのタグにする
+                if $0.tags == nil || $0.userKind != kind { $0.tags = StudyTag.defaults(for: kind) }
+                $0.userKind = kind
+            }
+            chooseKind = false
+        } label: {
+            VStack(spacing: 16) {
+                Image(systemName: symbol).font(.system(size: 46)).foregroundStyle(model.timerTint).frame(width: 110, height: 110).background(model.timerTint.opacity(0.15), in: Circle())
+                Text(title).font(.title3.bold()).foregroundStyle(Color.wanText)
+            }.frame(maxWidth: .infinity).padding(.vertical, 26).overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.wanText.opacity(0.3)))
+        }.buttonStyle(.plain)
+    }
+}
+
+struct TagManagerView: View {
+    @EnvironmentObject var model: StudyModel
+    @Environment(\.dismiss) var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(model.state.tagList) { tag in
+                    HStack {
+                        Menu {
+                            ForEach(StudyTag.palette, id: \.self) { hex in
+                                Button { update(tag) { $0.colorHex = hex } } label: { Label(hex, systemImage: "circle.fill") }
+                            }
+                        } label: { Image(systemName: "tag").foregroundStyle(hexColor(tag.colorHex)).frame(width: 32, height: 32) }
+                        TextField("名前", text: Binding(get: { tag.name }, set: { value in update(tag) { $0.name = String(value.prefix(20)) } }))
+                    }
+                }
+                .onDelete { offsets in model.save { var list = $0.tagList; list.remove(atOffsets: offsets); $0.tags = list } }
+                .onMove { from, to in model.save { var list = $0.tagList; list.move(fromOffsets: from, toOffset: to); $0.tags = list } }
+            }
+            .greenNavigationTitle("タグを整理する")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { EditButton() }
+                ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } }
+            }
+        }
+    }
+    func update(_ tag: StudyTag, _ change: @escaping (inout StudyTag) -> Void) {
+        model.save { state in
+            var list = state.tagList
+            if let i = list.firstIndex(where: { $0.id == tag.id }) { change(&list[i]) }
+            state.tags = list
+        }
+    }
+}
+
+struct NoiseSheet: View {
+    @EnvironmentObject var model: StudyModel
+    @Environment(\.dismiss) var dismiss
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("環境音").font(.title3.bold()).padding(.top, 28).padding(.bottom, 12)
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(NoiseKind.allCases) { kind in
+                        let selected = (model.state.noise ?? "off") == kind.rawValue
+                        Button {
+                            model.save { $0.noise = kind == .off ? nil : kind.rawValue }
+                            NoisePlayer.shared.sample(kind, keepPlaying: model.state.phase(at: Date()) == "focus")
+                        } label: {
+                            HStack(spacing: 18) {
+                                Image(systemName: kind.symbol).font(.title3).frame(width: 52, height: 52).overlay(Circle().stroke(Color.wanText.opacity(0.6)))
+                                Text(kind.label).font(.title3)
+                                Spacer()
+                                Image(systemName: selected ? "largecircle.fill.circle" : "circle").font(.title2).foregroundStyle(model.timerTint)
+                            }.foregroundStyle(Color.wanText).padding(.horizontal, 28).padding(.vertical, 8).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            Text("集中しているあいだだけ流れます。").font(.caption).foregroundStyle(Color.wanMuted)
+            Button { dismiss() } label: {
+                Text("完了").font(.title3.bold()).foregroundStyle(Color.themeAccent).frame(maxWidth: .infinity, minHeight: 60).liquidGlass(Capsule(), tint: Color.themeAccent)
+            }.padding(24)
+        }.presentationDragIndicator(.visible)
+    }
+}
+
+/// 集中の設定(音・タイマーの種類・ロックアウト・自動くり返し・休憩)
+struct FocusSettingsSheet: View {
+    @EnvironmentObject var model: StudyModel
+    @Environment(\.dismiss) var dismiss
+    @State private var more = false
+    func flag(_ path: WritableKeyPath<StudyState, Bool?>, default value: Bool) -> Binding<Bool> {
+        Binding(get: { model.state[keyPath: path] ?? value }, set: { v in model.save { $0[keyPath: path] = v }; model.settingsChanged() })
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("お知らせ") {
+                    Toggle(isOn: flag(\.sound, default: true)) { Label("音", systemImage: "bell") }
+                    Toggle(isOn: flag(\.vibration, default: true)) { Label("バイブ", systemImage: "iphone.radiowaves.left.and.right") }
+                }
+                Section {
+                    Picker(selection: flag(\.countUp, default: false)) {
+                        Text("カウントダウン").tag(false); Text("ストップウォッチ").tag(true)
+                    } label: { Label("タイマー", systemImage: "arrow.up.arrow.down") }
+                    Toggle(isOn: flag(\.lockout, default: false)) { Label("ロックアウト", systemImage: "lock") }
+                    Toggle(isOn: flag(\.autoRun, default: false)) { Label("自動でくり返す(集中⇄休憩)", systemImage: "repeat") }
+                    Picker(selection: Binding(get: { model.state.focusMinutes }, set: { v in model.save { $0.focusMinutes = v }; model.settingsChanged() })) {
+                        ForEach([5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 90, 120], id: \.self) { Text("\($0) min").tag($0) }
+                    } label: { Label("集中", systemImage: "timer") }.disabled(model.state.countUp == true)
+                    Picker(selection: Binding(get: { model.state.restMinutes }, set: { v in model.save { $0.restMinutes = v }; model.settingsChanged() })) {
+                        ForEach(1...30, id: \.self) { Text("\($0) min").tag($0) }
+                    } label: { Label("短い休憩", systemImage: "cup.and.saucer") }.disabled(model.state.countUp == true)
+                    Picker(selection: Binding(get: { model.state.longBreakMinutes ?? 0 }, set: { v in model.save { $0.longBreakMinutes = v == 0 ? nil : v }; model.settingsChanged() })) {
+                        Text("なし").tag(0)
+                        ForEach(15...45, id: \.self) { Text("\($0) min").tag($0) }
+                    } label: { Label("長い休憩(4回ごと)", systemImage: "clock") }.disabled(model.state.countUp == true)
+                } header: { Text("集中の時間") } footer: {
+                    Text("ロックアウト: 集中のあいだは、途中でやめることも、ブロックの解除もできなくなります。\nストップウォッチ: 「おわり」を押すまで数えます(最大12時間)。")
+                }
+                Section { Button("その他の設定") { more = true } }
+            }
+            .foregroundStyle(Color.wanText).tint(model.timerTint)
+            .greenNavigationTitle("設定")
+            .toolbar { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("閉じる") }
+            .sheet(isPresented: $more) { NavigationStack { SettingsView() } }
+        }
+    }
+}
+
+struct QuickInfoSheet: View {
+    @EnvironmentObject var model: StudyModel
+    @Environment(\.dismiss) var dismiss
+    var body: some View {
+        VStack(spacing: 22) {
+            Label("すぐ集中", systemImage: "timer").font(.title2.bold()).padding(.top, 30)
+            DogFace(tint: model.timerTint, animated: true, expression: .sparkle).frame(width: 90, height: 90)
+            VStack(alignment: .leading, spacing: 14) {
+                Label("スタートを押すと、選んだアプリ以外がブロックされます。", systemImage: "lock")
+                Label("集中が終わると休憩。自動くり返しをオンにすると、次の集中も勝手に始まります。", systemImage: "repeat")
+                Label("今日の目標を達成すると、ワンちゃんが大よろこびします。", systemImage: "star")
+            }.font(.body).foregroundStyle(Color.wanText)
+            Spacer()
+            Button("閉じる") { dismiss() }.font(.headline).padding(.bottom, 20)
+        }.padding(24).presentationDetents([.medium, .large])
+    }
+}
+
+/// 目標の時間が長いほど、大きいワンちゃん
+struct GoalDog: View {
+    @EnvironmentObject var model: StudyModel
+    var minutes: Int
+    var body: some View {
+        // 大きさは変えず、目標の時間で色が変わる(勉強の量の色と同じ)
+        DogFace(tint: StudyHeat.color(hours: Double(minutes) / 60) ?? Color(UIColor.systemGray4), animated: true, expression: minutes >= 360 ? .sparkle : minutes >= 120 ? .joy : .lookUp)
+            .frame(width: 180, height: 180)
+            .animation(.easeInOut(duration: 0.3), value: minutes)
+    }
+}
+
+/// すぐ集中の「i」: 1ページ目は目標の時間、2ページ目はワンちゃんの大きさの表
+struct AchievementsModal: View {
+    @EnvironmentObject var model: StudyModel
+    var close: () -> Void
+    @State private var page = 0
+    @State private var weekend = Calendar.current.isDateInWeekend(Date())
+    @State private var weekday = 100
+    @State private var weekendValue = 100
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.3).ignoresSafeArea().onTapGesture { finish() }
+            VStack(spacing: 14) {
+                Label("1日の目標", systemImage: "target").font(.title2.bold()).padding(.top, 26)
+                Text("1日に集中する時間を決めよう").font(.subheadline)
+                VStack(spacing: 10) {
+                    GoalDog(minutes: weekend ? weekendValue : weekday).frame(height: 130)
+                    RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: weekend ? $weekendValue : $weekday,
+                                label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint, step: 52)
+                        .scaleEffect(0.8).frame(height: 130)
+                    HStack(spacing: 12) {
+                        goalBox("平日の目標", weekday, selected: !weekend) { weekend = false }
+                        goalBox("週末の目標", weekendValue, selected: weekend) { weekend = true }
+                    }.padding(.top, 18)
+                    Text("平日と週末で、別の目標を決められます").font(.caption)
+                }.padding(.horizontal, 18)
+                Button("閉じる") { finish() }.font(.title3.bold()).padding(.vertical, 14)
+            }
+            .foregroundStyle(Color.wanText)
+            .background(Color.focusBackground, in: RoundedRectangle(cornerRadius: 36))
+            .padding(.horizontal, 26)
+        }
+        .onAppear {
+            weekday = model.state.goalWeekday ?? model.state.dailyGoal
+            weekendValue = model.state.goalWeekend ?? model.state.dailyGoal
+        }
+    }
+    func goalBox(_ title: String, _ minutes: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.subheadline.bold())
+                Text(String(format: "%dh %02dm", minutes / 60, minutes % 60)).font(.headline.monospacedDigit())
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(Color.focusCard, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? model.timerTint : .clear, lineWidth: 2))
+            }
+        }.buttonStyle(.plain)
+    }
+    func finish() {
+        model.save { $0.goalWeekday = weekday; $0.goalWeekend = weekendValue; $0.dailyGoal = weekday }
+        close()
+    }
+}
+
+/// 長押しで押せるボタン(押しているあいだ、まわりの輪がたまっていく)
+struct HoldButton: View {
+    var symbol: String
+    var size: CGFloat
+    var seconds = 1.5
+    var action: () -> Void
+    @State private var progress = 0.0
+    @State private var timer: Timer?
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.focusCard)
+            Circle().stroke(Color.wanMuted.opacity(0.4), lineWidth: 3)
+            Circle().trim(from: 0, to: progress).stroke(Color.themeAccent, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+            Image(systemName: symbol).font(.system(size: size * 0.32, weight: .bold)).foregroundStyle(Color.wanMuted)
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
+            timer?.invalidate(); progress = 1
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            action()
+        }, onPressingChanged: { pressing in
+            timer?.invalidate()
+            if pressing {
+                let begin = Date()
+                timer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { _ in
+                    Task { @MainActor in progress = min(1, Date().timeIntervalSince(begin) / seconds) }
+                }
+            } else if progress < 1 { withAnimation { progress = 0 } }
+        })
+        .accessibilityLabel("長押しで終える")
+        .accessibilityAction(named: "終える") { action() }
+    }
+}

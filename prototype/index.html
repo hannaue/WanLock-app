@@ -1,0 +1,747 @@
+<title>WanLock 画面の見本</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+/* レイアウト: 左にiPhoneの枠(本体の見本)、右に使い方とデモ操作。狭い画面では縦に並ぶ。
+   色はアプリ本体(WanLock/App/Theme.swift)と同じ。見本はアプリの見た目に合わせて明るい1テーマで固定。 */
+:root {
+  --orange: #F28C33;
+  --orange-soft: #FCE3CC;
+  --brown: #734A2E;
+  --brown-soft: #A3826B;
+  --cream: #FFF5E3;
+  --card: #FFFCF5;
+  --stage: #EFE4D2;
+  --line: #EADBC6;
+  --danger: #D9453B;
+  --white: #FFFFFF;
+  --black: #1C140E;
+  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--stage);
+  color: var(--brown);
+  font-family: var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 48px;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.wrap {
+  max-width: 1040px; margin: 0 auto;
+  display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  gap: 48px; align-items: start;
+}
+@media (max-width: 820px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 32px; } .phone { margin: 0 auto; } }
+
+/* ---------- 右側のパネル ---------- */
+.panel { display: grid; gap: 28px; min-width: 0; padding-top: 8px; }
+.panel h1 { font-size: 2rem; font-weight: 900; margin: 0; text-wrap: balance; letter-spacing: .01em; }
+.panel h1 span { color: var(--orange); }
+.lead { margin: 10px 0 0; line-height: 1.8; max-width: 34em; font-size: 1rem; }
+.panel h2 { font-size: .8rem; letter-spacing: .12em; margin: 0 0 12px; color: var(--brown-soft); font-weight: 700; }
+.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: s; }
+.steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; line-height: 1.7; counter-increment: s; }
+.steps li::before {
+  content: counter(s); width: 28px; height: 28px; border-radius: 50%;
+  background: var(--orange); color: var(--white); font-weight: 700;
+  display: grid; place-items: center; font-size: .85rem;
+}
+.demo { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo button {
+  border: 1.5px solid var(--line); background: var(--card); border-radius: 999px;
+  padding: 9px 16px; font-weight: 700; font-size: .9rem;
+}
+.demo button:hover { border-color: var(--orange); }
+.note { font-size: .85rem; line-height: 1.7; color: var(--brown-soft); margin: 10px 0 0; }
+
+/* ---------- iPhoneの枠 ---------- */
+.phone {
+  width: 100%; max-width: 390px; height: 800px;
+  border-radius: 54px; padding: 12px; background: var(--black);
+  box-shadow: 0 30px 60px -20px rgba(60, 35, 15, .45);
+}
+.screen {
+  position: relative; height: 100%; border-radius: 42px; overflow: hidden;
+  background: var(--cream); display: flex; flex-direction: column;
+}
+.status {
+  height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 30px; font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums; position: relative; z-index: 3;
+}
+.island { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: 110px; height: 30px; border-radius: 20px; background: var(--black); }
+.status .bars { letter-spacing: 1px; font-size: .8rem; }
+.homebar {
+  position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%);
+  width: 130px; height: 5px; border-radius: 3px; background: var(--brown); opacity: .55; border: 0; padding: 0; z-index: 30;
+}
+.homebar::after { content: ""; position: absolute; inset: -10px -10px; }
+.dark .homebar { background: var(--white); }
+
+.content { flex: 1; overflow-y: auto; padding: 4px 18px 110px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: none; }
+.content::-webkit-scrollbar { display: none; }
+.navtitle { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; }
+.navtitle h2 { font-size: 1.9rem; margin: 0; font-weight: 900; }
+.iconbtn { border: 0; background: none; padding: 4px; color: var(--orange); font-size: 1.8rem; line-height: 1; font-weight: 700; }
+
+/* マスコット */
+.mascot { display: grid; justify-items: center; gap: 10px; }
+.mascot .face {
+  width: 140px; height: 140px; border-radius: 50%; background: var(--orange-soft);
+  display: grid; place-items: center; font-size: 78px; line-height: 1;
+}
+.mascot .face span { animation: bob 2.4s ease-in-out infinite; display: inline-block; }
+@keyframes bob { 50% { transform: translateY(-6px); } }
+.bubble { background: var(--card); border-radius: 999px; padding: 9px 16px; font-weight: 700; font-size: .9rem; text-align: center; }
+
+/* カード */
+.card { background: var(--card); border-radius: 24px; padding: 18px; box-shadow: 0 6px 18px rgba(115, 74, 46, .08); display: grid; gap: 14px; }
+.card h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.row .lbl { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.row .val { color: var(--brown-soft); font-size: .9rem; display: flex; align-items: center; gap: 6px; }
+.row.tap { border: 0; background: none; padding: 0; text-align: left; width: 100%; }
+.sub { display: block; font-size: .75rem; color: var(--brown-soft); font-weight: 500; margin-top: 2px; }
+.hr { height: 1px; background: var(--line); }
+select.menu {
+  appearance: none; border: 0; background: var(--orange-soft); color: var(--brown); font: inherit; font-weight: 700;
+  padding: 6px 14px; border-radius: 999px;
+}
+.primary {
+  border: 0; width: 100%; background: var(--orange); color: var(--white); font-weight: 900; font-size: 1.05rem;
+  padding: 15px; border-radius: 18px; transition: transform .12s;
+}
+.primary:active { transform: scale(.97); }
+.primary:disabled { opacity: .4; cursor: default; }
+.ghost { border: 0; background: none; color: var(--danger); font-weight: 700; padding: 8px; }
+
+/* トグル */
+.toggle { position: relative; width: 51px; height: 31px; flex: none; }
+.toggle input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.toggle span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: background .2s; }
+.toggle span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--white); box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: transform .2s; }
+.toggle input:checked + span { background: var(--orange); }
+.toggle input:checked + span::after { transform: translateX(20px); }
+
+/* タイマー */
+.timer { position: relative; width: 210px; height: 210px; margin: 0 auto; }
+.timer svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.timer .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 2px; }
+.timer .big { font-size: 2.9rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.timer .small { font-size: .75rem; color: var(--brown-soft); }
+.locked { text-align: center; font-size: .85rem; font-weight: 700; color: var(--brown-soft); }
+
+/* サウンド */
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--line); border-radius: 10px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 7px 0; border-radius: 8px; font-size: .85rem; font-weight: 700; }
+.seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.play { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--orange); color: var(--white); font-size: 1rem; display: grid; place-items: center; }
+input[type="range"] { width: 100%; accent-color: var(--orange); }
+
+/* アプリのアイコン */
+.ico {
+  width: var(--s, 30px); height: var(--s, 30px); border-radius: calc(var(--s, 30px) * .24); background: var(--c);
+  color: var(--white); display: inline-grid; place-items: center; font-weight: 900; font-size: calc(var(--s, 30px) * .42); flex: none;
+}
+.icons { display: flex; gap: 4px; }
+
+/* ルール */
+.rule { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--card); border-radius: 20px; padding: 14px; box-shadow: 0 4px 12px rgba(115, 74, 46, .06); }
+.rule .k { width: 36px; height: 36px; border-radius: 12px; background: var(--orange-soft); display: grid; place-items: center; font-size: 1.1rem; }
+.rule .body { border: 0; background: none; padding: 0; text-align: left; min-width: 0; }
+.rule .name { font-weight: 900; }
+.rule .det { font-size: .78rem; color: var(--brown-soft); margin-top: 2px; }
+.pill { display: inline-block; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--orange); color: var(--white); margin-left: 6px; vertical-align: 2px; }
+.meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.meter i { display: block; height: 100%; background: var(--orange); }
+.empty { text-align: center; padding: 40px 10px; line-height: 1.8; }
+
+/* タブバー */
+.tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 84px; padding-bottom: 20px;
+  background: rgba(255, 252, 245, .94); border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: 1fr 1fr; z-index: 5;
+}
+.tabbar button { border: 0; background: none; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: .7rem; font-weight: 700; color: var(--brown-soft); }
+.tabbar button b { font-size: 1.3rem; line-height: 1; }
+.tabbar button[aria-current="page"] { color: var(--orange); }
+
+/* シート */
+.backdrop { position: absolute; inset: 0; background: rgba(40, 25, 12, .35); z-index: 10; border: 0; padding: 0; animation: fade .2s; }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; z-index: 11;
+  background: var(--cream); border-radius: 22px 22px 0 0; display: flex; flex-direction: column; animation: up .25s ease-out;
+}
+.sheet header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.sheet header b { font-weight: 900; }
+.sheet header button { border: 0; background: none; color: var(--orange); font-weight: 700; padding: 4px; }
+.sheet header button:last-child { justify-self: end; }
+.sheet header button:first-child { justify-self: start; }
+.sheet header button:disabled { opacity: .35; cursor: default; }
+.sheet .inner { overflow-y: auto; padding: 16px 16px 40px; display: grid; gap: 16px; }
+.group { background: var(--card); border-radius: 14px; padding: 4px 14px; }
+.group .row { min-height: 48px; }
+.group .row + .row { border-top: 1px solid var(--line); }
+.ghead { font-size: .75rem; color: var(--brown-soft); font-weight: 700; margin: 0 0 6px 6px; letter-spacing: .05em; }
+.gfoot { font-size: .72rem; color: var(--brown-soft); margin: 6px 6px 0; line-height: 1.6; }
+.check { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: var(--white); font-size: .8rem; flex: none; }
+.check.on { background: var(--orange); border-color: var(--orange); }
+.check.part { background: var(--orange-soft); border-color: var(--orange); color: var(--orange); }
+.row.pick { border: 0; background: none; width: 100%; padding: 0; text-align: left; }
+.field { border: 0; background: none; font: inherit; color: inherit; text-align: right; font-weight: 700; min-width: 0; width: 60%; }
+.stepper { display: flex; gap: 6px; }
+.stepper button { width: 36px; height: 30px; border-radius: 8px; border: 0; background: var(--orange-soft); color: var(--brown); font-weight: 900; }
+.action { position: absolute; left: 10px; right: 10px; bottom: 26px; z-index: 11; display: grid; gap: 8px; animation: up .25s ease-out; }
+.action .box { background: var(--card); border-radius: 16px; overflow: hidden; }
+.action .msg { padding: 16px; text-align: center; border-bottom: 1px solid var(--line); }
+.action .msg b { display: block; margin-bottom: 4px; }
+.action .msg span { font-size: .8rem; color: var(--brown-soft); }
+.action button { display: block; width: 100%; border: 0; background: var(--card); padding: 16px; font-weight: 700; font-size: 1rem; color: var(--orange); }
+.action .box button + button { border-top: 1px solid var(--line); }
+.action .danger { color: var(--danger); }
+.action .cancel { border-radius: 16px; font-weight: 900; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+
+/* ホーム画面 */
+.home { background: linear-gradient(160deg, #6B8FD6, #B07CC6 60%, #F0A27A); color: var(--white); }
+.homegrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 8px; padding: 26px 18px; }
+.homegrid button { border: 0; background: none; display: grid; justify-items: center; gap: 6px; font-size: .68rem; color: var(--white); font-weight: 700; }
+.homegrid .ico { --s: 60px; box-shadow: 0 4px 10px rgba(0,0,0,.18); }
+.hint { margin: auto 22px 70px; background: rgba(0,0,0,.28); border-radius: 16px; padding: 12px 14px; font-size: .8rem; line-height: 1.6; }
+
+/* ブロック画面(シールド) */
+.shield { background: var(--cream); }
+.shield .in { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 70px 28px 60px; gap: 16px; }
+.shield .paw { font-size: 64px; line-height: 1; color: var(--orange); }
+.shield h3 { font-size: 1.5rem; font-weight: 900; margin: 6px 0 0; }
+.shield p { margin: 0; line-height: 1.8; white-space: pre-line; }
+.shield .primary { margin-top: auto; }
+
+/* 開いたアプリ(見本) */
+.fakeapp { background: var(--white); color: var(--black); }
+.fakeapp .in { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 30px; }
+.fakeapp .ico { --s: 80px; }
+.fakeapp button { border: 1.5px solid #ddd; background: none; padding: 10px 18px; border-radius: 999px; font-weight: 700; }
+
+.onb { flex: 1; display: flex; flex-direction: column; padding: 30px 24px 50px; gap: 22px; text-align: center; }
+.onb h3 { font-size: 1.35rem; font-weight: 900; margin: 0; text-wrap: balance; }
+.onb p { margin: 0; line-height: 1.8; font-size: .9rem; color: var(--brown-soft); }
+.onb .primary { margin-top: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+
+<div class="wrap">
+  <div class="phone" aria-label="WanLockの画面の見本">
+    <div class="screen" id="screen"></div>
+  </div>
+
+  <section class="panel">
+    <div>
+      <h1>WanLock<span>.</span> 画面の見本</h1>
+      <p class="lead">iPhoneアプリと同じ画面の流れを、ブラウザで触れるようにしたものです。タップすると本物のように画面が切り替わります。ほかのアプリを本当にブロックすることはできません。</p>
+    </div>
+
+    <div>
+      <h2>ためしてほしい順番</h2>
+      <ol class="steps">
+        <li>「スクリーンタイムを許可する」を押して、アプリに入る</li>
+        <li>「集中」タブでブロックするアプリと時間を選び、「ステイ開始」を押す</li>
+        <li>下の「ホーム画面へ」を押して、ブロック中のアプリ(Instagramなど)をタップする</li>
+        <li>「ルール」タブで、夜の時間帯ブロックや1日の使いすぎブロックを作ったり切り替えたりする</li>
+      </ol>
+    </div>
+
+    <div>
+      <h2>デモ操作</h2>
+      <div class="demo">
+        <button type="button" id="d-home">ホーム画面へ</button>
+        <button type="button" id="d-open">WanLockを開く</button>
+        <button type="button" id="d-ff">時計を10分進める</button>
+        <button type="button" id="d-limit">使いすぎを再現</button>
+        <button type="button" id="d-reset">最初からやり直す</button>
+      </div>
+      <p class="note">iPhoneの画面下の白い線をタップしてもホーム画面に戻れます。「集中サウンド」は本当に音が出ます。アプリのアイコンは見本用の仮のもので、ワンちゃんの絵もキャラができたら差し替えます。</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const APPS = [
+    { id: "instagram", name: "Instagram", cat: "sns", color: "#C13584", letter: "I" },
+    { id: "tiktok", name: "TikTok", cat: "sns", color: "#25232A", letter: "T" },
+    { id: "x", name: "X", cat: "sns", color: "#3A3A3A", letter: "X" },
+    { id: "line", name: "LINE", cat: "sns", color: "#06A94A", letter: "L" },
+    { id: "youtube", name: "YouTube", cat: "ent", color: "#D9231B", letter: "Y" },
+    { id: "netflix", name: "Netflix", cat: "ent", color: "#9E0A12", letter: "N" },
+    { id: "puzzle", name: "パズル", cat: "game", color: "#7B5CD6", letter: "パ" },
+    { id: "rpg", name: "RPG", cat: "game", color: "#2F7FD8", letter: "R" },
+    { id: "mail", name: "メール", cat: "work", color: "#2C8BEF", letter: "メ" },
+    { id: "notes", name: "メモ", cat: "work", color: "#E0A91B", letter: "モ" }
+  ];
+  const CATS = [["sns", "SNS"], ["ent", "エンタメ"], ["game", "ゲーム"], ["work", "仕事・勉強"]];
+  const DURATIONS = [5, 15, 25, 45, 60, 90, 120];
+  const QUOTES = [
+    "スマホは逃げないワン。今は目の前のことに集中!",
+    "ちょっとずつでいい。続けた時間がきみの力になるワン。",
+    "あとで見るほうが、きっと楽しいワン。",
+    "集中できたら、いっしょにお散歩しよう。",
+    "ステイ!えらいぞ、その調子。",
+    "5分がんばれたら、もう5分いけるワン。",
+    "通知より、きみの時間のほうが大事だワン。"
+  ];
+  const appById = Object.fromEntries(APPS.map(a => [a.id, a]));
+
+  let S;
+  let nextId = 3;
+  function initialState() {
+    return {
+      screen: "onboarding",   // onboarding | app | home | shield | fakeapp
+      tab: "focus",
+      sel: new Set(["instagram", "tiktok", "x"]),
+      minutes: 25,
+      strict: false,
+      session: null,          // { start, end, strict, apps:Set }
+      rules: [
+        { id: 1, name: "夜はおやすみ", kind: "schedule", apps: new Set(["instagram", "tiktok", "youtube"]), enabled: true, start: "22:00", end: "07:00" },
+        { id: 2, name: "SNSは1日30分", kind: "limit", apps: new Set(["instagram", "x", "line"]), enabled: true, limit: 30, used: 18 }
+      ],
+      sheet: null,            // {type:'picker', target:'quick'|'editor', work:Set} | {type:'menu'} | {type:'editor', rule, isNew} | {type:'confirmStop'}
+      editor: null,
+      shieldApp: null,
+      openApp: null,
+      offset: 0,              // デモ用に時計を進めた分(ミリ秒)
+      quote: QUOTES[0]
+    };
+  }
+  S = initialState();
+
+  const screen = document.getElementById("screen");
+  const now = () => Date.now() + S.offset;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ico = (a, s) => `<span class="ico" style="--c:${a.color};${s ? "--s:" + s + "px" : ""}" aria-hidden="true">${esc(a.letter)}</span>`;
+  const summary = set => set.size ? `アプリ${set.size}` : "未選択";
+  const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const clock = () => { const d = new Date(now()); return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const toggle = (name, on, label) => `<label class="toggle"><input type="checkbox" data-c="${name}" ${on ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
+
+  function scheduleActive(r) {
+    const d = new Date(now());
+    const cur = d.getHours() * 60 + d.getMinutes();
+    const s = toMin(r.start), e = toMin(r.end);
+    if (s === e) return false;
+    return s < e ? cur >= s && cur < e : cur >= s || cur < e;
+  }
+  function ruleBlocking(r) {
+    if (!r.enabled) return false;
+    return r.kind === "schedule" ? scheduleActive(r) : r.used >= r.limit;
+  }
+  function blockedBy(appId) {
+    if (S.session && S.session.apps.has(appId)) return true;
+    return S.rules.some(r => r.apps.has(appId) && ruleBlocking(r));
+  }
+
+  // ---------- 画面 ----------
+  function statusBar() {
+    return `<div class="status"><span>${clock()}</span><span class="island"></span><span class="bars">●●● 100%</span></div>`;
+  }
+
+  function mascot(guarding, msg) {
+    return `<div class="mascot"><div class="face"><span>${guarding ? "🐕" : "🐶"}</span></div><div class="bubble">${esc(msg)}</div></div>`;
+  }
+
+  function onboarding() {
+    return statusBar() + `<div class="onb">
+      ${mascot(false, "はじめまして!WanLockだワン")}
+      <h3>スマホの誘惑から、ぼくが守るワン</h3>
+      <p>アプリをブロックするには、スクリーンタイムへのアクセスを許可してください。使ったアプリの情報がこのiPhoneの外に送られることはありません。</p>
+      <button class="primary" data-a="auth">スクリーンタイムを許可する</button>
+    </div>`;
+  }
+
+  function setupCard() {
+    const selIcons = [...S.sel].slice(0, 4).map(id => ico(appById[id], 22)).join("");
+    return `<div class="card">
+      <h3>クイックブロック</h3>
+      <button class="row tap" data-a="pick-quick">
+        <span class="lbl">📱 ブロックするアプリ</span>
+        <span class="val"><span class="icons">${selIcons}</span>${summary(S.sel)} ›</span>
+      </button>
+      <div class="hr"></div>
+      <div class="row">
+        <span class="lbl">⏱ 時間</span>
+        <select class="menu" data-c="minutes" aria-label="時間">
+          ${DURATIONS.map(m => `<option value="${m}" ${m === S.minutes ? "selected" : ""}>${m}分</option>`).join("")}
+        </select>
+      </div>
+      <div class="hr"></div>
+      <div class="row">
+        <span class="lbl" style="display:block">🔒 ロックアウト<span class="sub">オンにすると、時間になるまで解除できません</span></span>
+        ${toggle("strict", S.strict, "ロックアウト")}
+      </div>
+      <button class="primary" data-a="start" ${S.sel.size ? "" : "disabled"}>ステイ開始</button>
+    </div>`;
+  }
+
+  const R = 92, CIRC = 2 * Math.PI * R;
+  function remaining() {
+    return Math.max(0, S.session.end - now());
+  }
+  function fmt(ms) {
+    const t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    const p = n => String(n).padStart(2, "0");
+    return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+  }
+  function activeCard() {
+    const ss = S.session, rem = remaining(), total = ss.end - ss.start;
+    const prog = total > 0 ? 1 - rem / total : 1;
+    return `<div class="card">
+      <div class="timer">
+        <svg viewBox="0 0 210 210" aria-hidden="true">
+          <circle cx="105" cy="105" r="${R}" fill="none" stroke="var(--orange-soft)" stroke-width="14"></circle>
+          <circle id="ring" cx="105" cy="105" r="${R}" fill="none" stroke="var(--orange)" stroke-width="14" stroke-linecap="round"
+            stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC * (1 - prog)}"></circle>
+        </svg>
+        <div class="mid"><span class="big" id="left">${fmt(rem)}</span><span class="small">${summary(ss.apps)} をブロック中</span></div>
+      </div>
+      ${ss.strict
+        ? `<div class="locked">🔒 ロックアウト中は解除できません</div>`
+        : `<button class="ghost" data-a="ask-stop">ブロックを解除する</button>`}
+    </div>`;
+  }
+
+  function noiseCard() {
+    const types = [["white", "ホワイト"], ["pink", "雨っぽい"], ["brown", "滝っぽい"]];
+    return `<div class="card">
+      <div class="row"><h3>集中サウンド</h3>
+        <button class="play" data-a="noise" aria-label="${Noise.playing ? "停止" : "再生"}">${Noise.playing ? "❚❚" : "▶"}</button></div>
+      <div class="seg" role="group" aria-label="音の種類">
+        ${types.map(([k, l]) => `<button data-a="noise-type" data-v="${k}" aria-pressed="${Noise.type === k}">${l}</button>`).join("")}
+      </div>
+      <div class="row"><span aria-hidden="true">🔈</span><input type="range" min="0" max="1" step="0.01" value="${Noise.vol}" data-c="vol" aria-label="音量"><span aria-hidden="true">🔊</span></div>
+    </div>`;
+  }
+
+  function focusTab() {
+    return `<div class="content">
+      <div class="navtitle"><h2>WanLock</h2></div>
+      ${S.session ? mascot(true, "ステイ中!ぼくが見張ってるワン") + activeCard()
+                  : mascot(false, "どのアプリをステイさせる?") + setupCard()}
+      ${noiseCard()}
+    </div>`;
+  }
+
+  function ruleDetail(r) {
+    return r.kind === "schedule" ? `毎日 ${r.start}〜${r.end}` : `1日 ${r.limit}分まで`;
+  }
+  function rulesTab() {
+    const list = S.rules.length ? S.rules.map(r => {
+      const on = ruleBlocking(r);
+      const meter = r.kind === "limit"
+        ? `<div class="meter" aria-hidden="true"><i style="width:${Math.min(100, r.used / r.limit * 100)}%"></i></div><div class="det">今日 ${Math.min(r.used, r.limit)}/${r.limit}分</div>` : "";
+      return `<div class="rule">
+        <div class="k" aria-hidden="true">${r.kind === "schedule" ? "🌙" : "⏳"}</div>
+        <button class="body" data-a="edit" data-id="${r.id}">
+          <div class="name">${esc(r.name)}${on ? '<span class="pill">ブロック中</span>' : ""}</div>
+          <div class="det">${ruleDetail(r)}・${summary(r.apps)}</div>${meter}
+        </button>
+        ${toggle("rule-" + r.id, r.enabled, r.name + "を使う")}
+      </div>`;
+    }).join("") : `<div class="empty"><div style="font-size:56px">🐶</div><b>まだルールがないワン</b><br><span class="sub">右上の+から「時間帯ブロック」や「使いすぎブロック」を作れます</span></div>`;
+    return `<div class="content">
+      <div class="navtitle"><h2>ルール</h2><button class="iconbtn" data-a="menu" aria-label="ルールを追加">⊕</button></div>
+      ${list}
+    </div>`;
+  }
+
+  function tabbar() {
+    return `<nav class="tabbar">
+      <button data-a="tab" data-v="focus" ${S.tab === "focus" ? 'aria-current="page"' : ""}><b>⏱</b>集中</button>
+      <button data-a="tab" data-v="rules" ${S.tab === "rules" ? 'aria-current="page"' : ""}><b>📅</b>ルール</button>
+    </nav>`;
+  }
+
+  function pickerSheet() {
+    const w = S.sheet.work;
+    const groups = CATS.map(([k, label]) => {
+      const apps = APPS.filter(a => a.cat === k);
+      const n = apps.filter(a => w.has(a.id)).length;
+      const st = n === 0 ? "" : n === apps.length ? "on" : "part";
+      return `<div><p class="ghead">${label}</p><div class="group">
+        <button class="row pick" data-a="pick-cat" data-v="${k}"><span class="lbl">すべての${label}</span><span class="check ${st}">${st === "on" ? "✓" : st === "part" ? "–" : ""}</span></button>
+        ${apps.map(a => `<button class="row pick" data-a="pick-app" data-v="${a.id}"><span class="lbl">${ico(a)}${esc(a.name)}</span><span class="check ${w.has(a.id) ? "on" : ""}">${w.has(a.id) ? "✓" : ""}</span></button>`).join("")}
+      </div></div>`;
+    }).join("");
+    return `<button class="backdrop" data-a="close" aria-label="閉じる"></button>
+      <div class="sheet" role="dialog" aria-label="アプリを選ぶ">
+        <header><button data-a="close">キャンセル</button><b>アプリを選ぶ</b><button data-a="pick-done">完了</button></header>
+        <div class="inner"><p class="gfoot" style="margin-top:0">※ 本物のアプリでは、iPhoneに入っているアプリの一覧がここに出ます。</p>${groups}</div>
+      </div>`;
+  }
+
+  function editorSheet() {
+    const r = S.editor;
+    const kindTitle = r.kind === "schedule" ? "時間帯ブロック" : "使いすぎブロック";
+    const canSave = r.apps.size > 0 && r.name.trim() !== "";
+    const body = r.kind === "schedule"
+      ? `<div><p class="ghead">時間帯(毎日)</p><div class="group">
+          <div class="row"><label class="lbl" for="e-start">開始</label><input class="field" type="time" id="e-start" data-c="e-start" value="${r.start}"></div>
+          <div class="row"><label class="lbl" for="e-end">終了</label><input class="field" type="time" id="e-end" data-c="e-end" value="${r.end}"></div>
+        </div><p class="gfoot">終了が開始より早いときは、日をまたいでブロックします(例: 22:00〜7:00)</p></div>`
+      : `<div><p class="ghead">使っていい時間</p><div class="group">
+          <div class="row"><span class="lbl">1日 ${r.limit}分まで</span><span class="stepper"><button data-a="lim" data-v="-5" aria-label="5分減らす">−</button><button data-a="lim" data-v="5" aria-label="5分増やす">+</button></span></div>
+        </div><p class="gfoot">選んだアプリの合計がこの時間に達したら、その日はブロックします。夜0時にリセットされます。</p></div>`;
+    return `<button class="backdrop" data-a="close" aria-label="閉じる"></button>
+      <div class="sheet" role="dialog" aria-label="${kindTitle}">
+        <header><button data-a="close">キャンセル</button><b>${kindTitle}</b><button data-a="save" ${canSave ? "" : "disabled"}>保存</button></header>
+        <div class="inner">
+          <div><p class="ghead">名前</p><div class="group"><div class="row"><label class="lbl" for="e-name">ルール名</label><input class="field" id="e-name" data-c="e-name" value="${esc(r.name)}"></div></div></div>
+          <div><p class="ghead">ブロックするもの</p><div class="group"><button class="row pick" data-a="pick-editor"><span class="lbl">アプリを選ぶ</span><span class="val">${summary(r.apps)} ›</span></button></div></div>
+          ${body}
+          <div class="group"><div class="row"><span class="lbl">このルールを使う</span>${toggle("e-enabled", r.enabled, "このルールを使う")}</div></div>
+          ${r.isNew ? "" : `<button class="ghost" data-a="delete" style="justify-self:center">このルールを削除</button>`}
+        </div>
+      </div>`;
+  }
+
+  function menuSheet() {
+    return `<button class="backdrop" data-a="close" aria-label="閉じる"></button>
+      <div class="action" role="dialog" aria-label="ルールを追加">
+        <div class="box">
+          <button data-a="new" data-v="schedule">🌙 時間帯ブロック</button>
+          <button data-a="new" data-v="limit">⏳ 使いすぎブロック</button>
+        </div>
+        <button class="cancel" data-a="close">キャンセル</button>
+      </div>`;
+  }
+
+  function confirmStopSheet() {
+    return `<button class="backdrop" data-a="close" aria-label="閉じる"></button>
+      <div class="action" role="dialog" aria-label="本当にやめる?">
+        <div class="box">
+          <div class="msg"><b>本当にやめる?</b><span>ワンちゃんがしょんぼりしちゃうワン…</span></div>
+          <button class="danger" data-a="stop">やめる</button>
+        </div>
+        <button class="cancel" data-a="close">がんばる</button>
+      </div>`;
+  }
+
+  function homeScreen() {
+    const icons = APPS.map(a => `<button data-a="launch" data-v="${a.id}">${ico(a)}<span>${esc(a.name)}</span></button>`).join("")
+      + `<button data-a="launch" data-v="wanlock"><span class="ico" style="--c:var(--orange)" aria-hidden="true">🐶</span><span>WanLock</span></button>`;
+    const blocked = APPS.filter(a => blockedBy(a.id)).map(a => a.name);
+    const hint = blocked.length
+      ? `今ブロック中: ${blocked.map(esc).join("、")}<br>タップしてみてください。`
+      : "今ブロック中のアプリはありません。WanLockを開いて「ステイ開始」を押してみてください。";
+    return statusBar() + `<div class="homegrid">${icons}</div><div class="hint">${hint}</div>`;
+  }
+
+  function shieldScreen() {
+    const a = appById[S.shieldApp];
+    return statusBar() + `<div class="in">
+      <div class="paw" aria-hidden="true">🐾</div>
+      <h3>ワン!ステイ中だよ</h3>
+      <p>${esc(a.name)}は今ブロック中だワン。\n\n${esc(S.quote)}</p>
+      <button class="primary" data-a="home">集中にもどる</button>
+    </div>`;
+  }
+
+  function fakeApp() {
+    const a = appById[S.openApp];
+    return statusBar() + `<div class="in">${ico(a)}<b>${esc(a.name)}</b><p style="margin:0;color:#777;font-size:.85rem">ブロックされていないので開けました。<br>(見本なので中身はありません)</p><button data-a="home">ホーム画面へ</button></div>`;
+  }
+
+  function render() {
+    const keepScroll = screen.querySelector(".content")?.scrollTop ?? 0;
+    const sheetScroll = screen.querySelector(".sheet .inner")?.scrollTop ?? 0;
+    screen.className = "screen" + (S.screen === "home" ? " home dark" : S.screen === "shield" ? " shield" : S.screen === "fakeapp" ? " fakeapp" : "");
+    let html = "";
+    if (S.screen === "onboarding") html = onboarding();
+    else if (S.screen === "app") {
+      html = statusBar() + (S.tab === "focus" ? focusTab() : rulesTab()) + tabbar();
+      if (S.sheet?.type === "picker") html += pickerSheet();
+      else if (S.sheet?.type === "editor") html += editorSheet();
+      else if (S.sheet?.type === "menu") html += menuSheet();
+      else if (S.sheet?.type === "confirmStop") html += confirmStopSheet();
+    }
+    else if (S.screen === "home") html = homeScreen();
+    else if (S.screen === "shield") html = shieldScreen();
+    else if (S.screen === "fakeapp") html = fakeApp();
+    html += `<button class="homebar" data-a="home" aria-label="ホーム画面へ"></button>`;
+    screen.innerHTML = html;
+    const c = screen.querySelector(".content"); if (c) c.scrollTop = keepScroll;
+    const si = screen.querySelector(".sheet .inner"); if (si) si.scrollTop = sheetScroll;
+  }
+
+  // ---------- 操作 ----------
+  function openPicker(target) {
+    const src = target === "quick" ? S.sel : S.editor.apps;
+    S.sheet = { type: "picker", target, work: new Set(src) };
+  }
+
+  screen.addEventListener("click", e => {
+    const el = e.target.closest("[data-a]");
+    if (!el || !screen.contains(el) || el.disabled) return;
+    const a = el.dataset.a, v = el.dataset.v;
+    switch (a) {
+      case "auth": S.screen = "app"; break;
+      case "tab": S.tab = v; S.sheet = null; break;
+      case "pick-quick": openPicker("quick"); break;
+      case "pick-editor": openPicker("editor"); break;
+      case "pick-app": { const w = S.sheet.work; w.has(v) ? w.delete(v) : w.add(v); break; }
+      case "pick-cat": {
+        const w = S.sheet.work, ids = APPS.filter(x => x.cat === v).map(x => x.id);
+        const all = ids.every(id => w.has(id));
+        ids.forEach(id => all ? w.delete(id) : w.add(id));
+        break;
+      }
+      case "pick-done":
+        if (S.sheet.target === "quick") { S.sel = S.sheet.work; S.sheet = null; }
+        else { S.editor.apps = S.sheet.work; S.sheet = { type: "editor" }; }
+        break;
+      case "close":
+        S.sheet = (S.sheet?.type === "picker" && S.sheet.target === "editor") ? { type: "editor" } : null;
+        if (!S.sheet) S.editor = null;
+        break;
+      case "start": {
+        const t = now();
+        S.session = { start: t, end: t + S.minutes * 60000, strict: S.strict, apps: new Set(S.sel) };
+        break;
+      }
+      case "ask-stop": S.sheet = { type: "confirmStop" }; break;
+      case "stop": S.session = null; S.sheet = null; break;
+      case "noise": Noise.toggle(); break;
+      case "noise-type": Noise.setType(v); break;
+      case "menu": S.sheet = { type: "menu" }; break;
+      case "new":
+        S.editor = v === "schedule"
+          ? { id: null, name: "夜はおやすみ", kind: "schedule", apps: new Set(), enabled: true, start: "22:00", end: "07:00", isNew: true }
+          : { id: null, name: "SNSは1日30分", kind: "limit", apps: new Set(), enabled: true, limit: 30, used: 0, isNew: true };
+        S.sheet = { type: "editor" };
+        break;
+      case "edit": {
+        const r = S.rules.find(x => x.id === Number(el.dataset.id));
+        S.editor = { ...r, apps: new Set(r.apps), isNew: false };
+        S.sheet = { type: "editor" };
+        break;
+      }
+      case "lim": S.editor.limit = Math.min(480, Math.max(5, S.editor.limit + Number(v))); break;
+      case "save": {
+        const { isNew, ...r } = S.editor;
+        if (isNew) S.rules.push({ ...r, id: nextId++ });
+        else S.rules = S.rules.map(x => x.id === r.id ? r : x);
+        S.editor = null; S.sheet = null;
+        break;
+      }
+      case "delete": S.rules = S.rules.filter(x => x.id !== S.editor.id); S.editor = null; S.sheet = null; break;
+      case "home": S.screen = S.screen === "onboarding" ? "onboarding" : "home"; S.sheet = null; S.editor = null; break;
+      case "launch":
+        if (v === "wanlock") { S.screen = "app"; break; }
+        if (blockedBy(v)) { S.shieldApp = v; S.quote = QUOTES[Math.floor(Math.random() * QUOTES.length)]; S.screen = "shield"; }
+        else { S.openApp = v; S.screen = "fakeapp"; }
+        break;
+      default: return;
+    }
+    render();
+  });
+
+  screen.addEventListener("change", e => {
+    const c = e.target.dataset.c;
+    if (!c) return;
+    if (c === "minutes") S.minutes = Number(e.target.value);
+    else if (c === "strict") S.strict = e.target.checked;
+    else if (c.startsWith("rule-")) { const r = S.rules.find(x => x.id === Number(c.slice(5))); r.enabled = e.target.checked; }
+    else if (c === "e-enabled") S.editor.enabled = e.target.checked;
+    else if (c === "e-start" && e.target.value) S.editor.start = e.target.value;
+    else if (c === "e-end" && e.target.value) S.editor.end = e.target.value;
+    else return;
+    render();
+  });
+
+  screen.addEventListener("input", e => {
+    const c = e.target.dataset.c;
+    if (c === "vol") Noise.setVol(Number(e.target.value));
+    else if (c === "e-name") {
+      S.editor.name = e.target.value;
+      const save = screen.querySelector('[data-a="save"]');
+      if (save) save.disabled = !(S.editor.apps.size > 0 && S.editor.name.trim() !== "");
+    }
+  });
+
+  // デモ操作
+  document.getElementById("d-home").addEventListener("click", () => { if (S.screen === "onboarding") S.screen = "app"; S.screen = "home"; S.sheet = null; S.editor = null; render(); });
+  document.getElementById("d-open").addEventListener("click", () => { S.screen = S.screen === "onboarding" ? "onboarding" : "app"; render(); });
+  document.getElementById("d-ff").addEventListener("click", () => { S.offset += 10 * 60000; tick(); render(); });
+  document.getElementById("d-limit").addEventListener("click", () => {
+    let r = S.rules.find(x => x.kind === "limit");
+    if (!r) { r = { id: nextId++, name: "SNSは1日30分", kind: "limit", apps: new Set(["instagram", "x", "line"]), enabled: true, limit: 30, used: 0 }; S.rules.push(r); }
+    r.enabled = true; r.used = r.limit;
+    if (S.screen === "onboarding") S.screen = "app";
+    S.tab = "rules"; if (S.screen !== "home") S.screen = "app";
+    render();
+  });
+  document.getElementById("d-reset").addEventListener("click", () => { Noise.stop(); S = initialState(); render(); });
+
+  // ---------- 時計とタイマー ----------
+  function tick() {
+    if (S.session && now() >= S.session.end) { S.session = null; if (S.sheet?.type === "confirmStop") S.sheet = null; render(); return; }
+    const st = screen.querySelector(".status span"); if (st) st.textContent = clock();
+    if (S.session) {
+      const left = document.getElementById("left"), ring = document.getElementById("ring");
+      if (left) {
+        const rem = remaining(), total = S.session.end - S.session.start;
+        left.textContent = fmt(rem);
+        ring.setAttribute("stroke-dashoffset", CIRC * (rem / total));
+      }
+    }
+  }
+  setInterval(tick, 1000);
+
+  // ---------- 集中サウンド(アプリと同じ作り方のノイズ) ----------
+  const Noise = {
+    playing: false, type: "pink", vol: 0.5, ctx: null, src: null, gain: null, buffers: {},
+    make(type) {
+      const ctx = this.ctx, len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, br = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        if (type === "white") d[i] = w * 0.3;
+        else if (type === "pink") {
+          b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+          b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+          d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+        } else { br = (br + 0.02 * w) / 1.02; d[i] = br * 3.5; }
+      }
+      return buf;
+    },
+    play() {
+      try {
+        if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; this.ctx = new AC(); this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination); }
+        this.ctx.resume();
+        if (!this.buffers[this.type]) this.buffers[this.type] = this.make(this.type);
+        this.gain.gain.value = this.vol;
+        this.src = this.ctx.createBufferSource(); this.src.buffer = this.buffers[this.type]; this.src.loop = true;
+        this.src.connect(this.gain); this.src.start();
+        this.playing = true;
+      } catch (err) { this.playing = false; }
+    },
+    stop() { try { this.src && this.src.stop(); } catch (err) {} this.src = null; this.playing = false; },
+    toggle() { this.playing ? this.stop() : this.play(); },
+    setType(t) { this.type = t; if (this.playing) { this.stop(); this.play(); } },
+    setVol(v) { this.vol = v; if (this.gain) this.gain.gain.value = v; }
+  };
+
+  render();
+})();
+</script>

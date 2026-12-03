@@ -1,0 +1,67 @@
+import DeviceActivity
+import Foundation
+import ManagedSettings
+import UserNotifications
+final class Monitor: DeviceActivityMonitor {
+    private func reconcile(_ activity: DeviceActivityName, focusEnded: Bool = false, ended: Bool = false) {
+        do {
+            var next: StudySession?
+            var restMinutes = 5
+            var sound = true
+            try StudyDisk.update(endingSchedule: ended && activity.rawValue.hasPrefix("block.") ? activity.rawValue : nil) {
+                if activity.rawValue.hasPrefix("unblock.") {
+                    // 一時的な解除の時間が来たら、ブロックを戻す(見張りが始まったときは何もしない)
+                    guard focusEnded || ended else { return }
+                    let soon = Date().addingTimeInterval(60)
+                    $0.tempUnblocks = $0.tempUnblocks?.filter { $0.until > soon }
+                    return
+                }
+                if activity.rawValue.hasPrefix("block.") { $0.settle(at: Date()); return }
+                guard let session = $0.session, session.id.uuidString == activity.rawValue else { return }
+                // OSのお知らせが早く来ても、本当に集中の終わりの近くでなければ「終わった」にしない(時間がずれないように)
+                if focusEnded, session.pausedAt == nil, Date() >= session.focusEnd.addingTimeInterval(-90) { $0.session?.focusFinished = true }
+                if ended {
+                    // 自動くり返しがオンなら、次の集中を始める
+                    if let started = StudyDisk.continueCycle(&$0, at: max(Date(), session.restEnd)) {
+                        next = started
+                        restMinutes = $0.restLength(cycle: started.cycle ?? 1)
+                        sound = $0.sound != false
+                        return
+                    }
+                }
+                let now = ended ? max(Date(), session.restEnd) : Date()
+                $0.settle(at: now)
+            }
+            if let next {
+                try? StudyDisk.monitor(next, restMinutes: restMinutes)
+                let content = UNMutableNotificationContent()
+                content.title = "次の集中を始めました"
+                content.body = "休憩が終わりました。もう一度がんばろう。"
+                if sound { content.sound = .default }
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "auto-" + next.id.uuidString, content: content, trigger: nil))
+            }
+        } catch { StudyDisk.shield.clearAllSettings(); StudyDisk.scheduledShield.clearAllSettings() }
+    }
+    override func intervalDidStart(for activity: DeviceActivityName) { reconcile(activity) }
+    /// 使いすぎブロック: 1日に使える時間をこえたら、その日はブロック
+    override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
+        guard activity.rawValue.hasPrefix("limit.") else { return }
+        let id = activity.rawValue.split(separator: ".").dropFirst().first.map(String.init) ?? ""
+        if event.rawValue == "warn" {
+            let name = (try? StudyDisk.update())?.limits?.first { $0.id.uuidString == id }?.name ?? "使いすぎブロック"
+            let content = UNMutableNotificationContent()
+            content.title = "あと5分でブロックされます"
+            content.body = "「\(name)」のアプリは、あと5分で今日の上限です。"
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "warn-" + id, content: content, trigger: nil))
+            return
+        }
+        _ = try? StudyDisk.update {
+            var hits = $0.limitHits ?? [:]
+            hits[id] = StudyState.dayKey(Date())
+            $0.limitHits = hits
+        }
+    }
+    override func intervalWillEndWarning(for activity: DeviceActivityName) { reconcile(activity, focusEnded: true) }
+    override func intervalDidEnd(for activity: DeviceActivityName) { reconcile(activity, ended: true) }
+}
