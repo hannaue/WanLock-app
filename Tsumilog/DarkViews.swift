@@ -14,6 +14,9 @@ extension Color {
     static var focusPink: Color { .themeAccent }
     static var focusInk: Color { .wanText }
 }
+/// 毎秒の表示の基準。画面が描き直されても、いつも「ちょうどの秒」で1つずつ進むように
+let secondEpoch = Date(timeIntervalSinceReferenceDate: 0)
+func wholeSecond(_ date: Date) -> Date { Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down)) }
 func clockText(_ seconds: Double, hours: Bool = true) -> String {
     let value = max(0, Int(seconds))
     return hours ? String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) : String(format: "%02d:%02d", value / 60, value % 60)
@@ -168,13 +171,14 @@ struct FocusHomeView: View {
         VStack(spacing: 0) {
             FocusHeader(title: model.state.phase(at: Date()) == "rest" ? "休憩" : "集中")
             ScrollView {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let phase = model.state.phase(at: context.date)
+                TimelineView(.periodic(from: secondEpoch, by: 1)) { context in
+                    let now = wholeSecond(context.date)
+                    let phase = model.state.phase(at: now)
                     let end = phase == "focus" ? model.state.session?.focusEnd : model.state.session?.restEnd
-                    let remaining = end.map { max(0, ceil($0.timeIntervalSince(context.date))) } ?? Double(model.state.focusMinutes * 60)
-                    let today = Calendar.current.dateInterval(of: .day, for: context.date)!
+                    let remaining = end.map { max(0, ceil($0.timeIntervalSince(now))) } ?? Double(model.state.focusMinutes * 60)
+                    let today = Calendar.current.dateInterval(of: .day, for: now)!
                     let allowed = phase == "rest" ? model.state.restApps : model.state.focusApps
-                    let rows = visibleRecords(model.state, now: context.date)
+                    let rows = visibleRecords(model.state, now: now)
                     let seconds = studySeconds(rows, in: today)
                     VStack(spacing: 28) {
                         DailyStudyStrip(seconds: seconds)
@@ -188,7 +192,7 @@ struct FocusHomeView: View {
                             }.font(.headline).foregroundStyle(Color.focusInk).padding(.horizontal, 22).padding(.vertical, 14)
                                 .background(Color.focusCard, in: Capsule())
                         }.disabled(model.state.session != nil).padding(.top, model.state.session == nil ? 30 : 0)
-                        CountdownTimerView(remaining: remaining, fraction: model.state.session?.remainingFraction(at: context.date) ?? 1)
+                        CountdownTimerView(remaining: remaining, fraction: model.state.session?.remainingFraction(at: now) ?? 1)
                         Button { appsSheet = true } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "lock")

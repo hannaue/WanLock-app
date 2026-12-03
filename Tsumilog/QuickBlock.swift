@@ -92,9 +92,9 @@ struct QuickBlockView: View {
                     Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
                 }.accessibilityLabel("集中の設定").disabled(model.state.session != nil).opacity(model.state.session == nil ? 1 : 0)
             }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.periodic(from: secondEpoch, by: 1)) { context in
                 // 一時停止中は、止めた時刻のまま
-                let now = model.state.session?.pausedAt ?? context.date
+                let now = model.state.session?.pausedAt ?? wholeSecond(context.date)
                 let phase = model.state.phase(at: now)
                 let today = Calendar.current.dateInterval(of: .day, for: now)!
                 let done = studySeconds(visibleRecords(model.state, now: now), in: today)
@@ -162,23 +162,24 @@ struct QuickBlockView: View {
     /// 下のボタン: 集中中は「一時停止」、止めたら「長押しで終える」と「再開」
     @ViewBuilder func controls(phase: String) -> some View {
         if model.paused {
+            // 左: 長押しで終える(灰色の四角)、右: 再開(色つきの丸に白い三角)
             HStack(alignment: .top) {
-                VStack(spacing: 12) {
-                    Text("長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
-                    HoldButton(symbol: "stop", size: 78) { model.stop() }
+                VStack(spacing: 16) {
+                    Text("長押しで集中を終える").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.7)
+                    HoldButton(symbol: "stop", size: 100) { model.stop() }
                 }.frame(maxWidth: .infinity)
-                VStack(spacing: 12) {
-                    Text("再開").font(.subheadline).foregroundStyle(Color.wanMuted)
+                VStack(spacing: 16) {
+                    Text("再開").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted)
                     Button { Task { await model.resume() } } label: {
-                        Image(systemName: "play").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 78, height: 78).background(model.timerTint, in: Circle())
+                        Image(systemName: "play.fill").font(.system(size: 40, weight: .bold)).foregroundStyle(.white).offset(x: 3)
+                            .frame(width: 100, height: 100).background(model.timerTint, in: Circle())
                     }.accessibilityLabel("再開")
                 }.frame(maxWidth: .infinity)
             }
         } else if phase == "rest" || model.state.session?.countUp == true {
             VStack(spacing: 12) {
                 Text(phase == "rest" ? "長押しで休憩を終える" : "長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
-                HoldButton(symbol: "stop", size: 78) { model.stop() }
+                HoldButton(symbol: "stop", size: 100) { model.stop() }
             }
         } else if model.lockedOut {
             VStack(spacing: 8) {
@@ -625,9 +626,14 @@ struct HoldButton: View {
     var body: some View {
         ZStack {
             Circle().fill(Color.focusCard)
-            Circle().stroke(Color.wanMuted.opacity(0.4), lineWidth: 3)
-            Circle().trim(from: 0, to: progress).stroke(Color.themeAccent, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
-            Image(systemName: symbol).font(.system(size: size * 0.32, weight: .bold)).foregroundStyle(Color.wanMuted)
+            Circle().inset(by: 1.5).stroke(Color.wanMuted.opacity(0.7), lineWidth: 3)
+            Circle().inset(by: 1.5).trim(from: 0, to: progress).stroke(Color.themeAccent, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+            if symbol == "stop" {
+                // 角の丸い四角(止める)
+                RoundedRectangle(cornerRadius: size * 0.11, style: .continuous).fill(Color.wanMuted).frame(width: size * 0.4, height: size * 0.4)
+            } else {
+                Image(systemName: symbol).font(.system(size: size * 0.32, weight: .bold)).foregroundStyle(Color.wanMuted)
+            }
         }
         .frame(width: size, height: size)
         .contentShape(Circle())
