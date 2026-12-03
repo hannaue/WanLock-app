@@ -1,63 +1,42 @@
 import SwiftUI
 import FamilyControls
 
-/// 24時間の時計。▶(はじめ)と■(おわり)を指で動かして時間帯を選ぶ
-struct TimeDial: View {
-    @Binding var start: Int
-    @Binding var end: Int
+/// 1日(0時〜24時)のバー。ブロックする時間帯に色がつく
+struct DayBar: View {
+    var start: Int
+    var end: Int
     var tint: Color
     var body: some View {
-        GeometryReader { geo in
-            let size = min(geo.size.width, geo.size.height)
-            let ring = size * 0.14
-            let r = size / 2 - ring / 2
-            let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            ZStack {
-                Circle().stroke(Color(UIColor.systemGray5), lineWidth: ring).frame(width: r * 2, height: r * 2).position(c)
-                Path { p in p.addArc(center: c, radius: r, startAngle: angle(start), endAngle: angle(end), clockwise: false) }
-                    .stroke(tint, style: StrokeStyle(lineWidth: ring - 10, lineCap: .round))
-                ForEach(0..<48, id: \.self) { i in
-                    let m = i * 30
-                    let inner = r - ring / 2 - (i % 2 == 0 ? 16 : 10)
-                    Path { p in p.move(to: point(m, c, inner)); p.addLine(to: point(m, c, r - ring / 2 - 4)) }
-                        .stroke(Color.wanText.opacity(i % 6 == 0 ? 0.8 : 0.35), lineWidth: i % 6 == 0 ? 2 : 1)
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.wanMuted.opacity(0.2))
+                    ForEach(segments.indices, id: \.self) { i in
+                        let seg = segments[i]
+                        Capsule().fill(tint.gradient)
+                            .frame(width: max(8, w * CGFloat(seg.1 - seg.0) / 1440))
+                            .offset(x: w * CGFloat(seg.0) / 1440)
+                    }
                 }
-                ForEach(0..<12, id: \.self) { i in
-                    Text("\(i * 2)").font(.system(size: size * 0.05, weight: i % 3 == 0 ? .semibold : .regular))
-                        .foregroundStyle(i % 3 == 0 ? Color.wanText : Color.wanMuted)
-                        .position(point(i * 120, c, r - ring / 2 - size * 0.1))
+            }.frame(height: 16)
+            HStack(spacing: 0) {
+                ForEach([0, 6, 12, 18, 24], id: \.self) { h in
+                    Text("\(h)").font(.caption2.monospacedDigit()).foregroundStyle(Color.wanMuted)
+                    if h < 24 { Spacer(minLength: 0) }
                 }
-                Image(systemName: "moon").foregroundStyle(Color.wanMuted).position(x: c.x, y: c.y - r * 0.45)
-                Image(systemName: "sun.max").foregroundStyle(Color.wanMuted).position(x: c.x, y: c.y + r * 0.45)
-                Text(durationText).font(.title3).foregroundStyle(Color.wanMuted).position(c)
-                handle("play", start, c, r, ring) { start = $0 }
-                handle("stop", end, c, r, ring) { end = $0 }
             }
-        }.aspectRatio(1, contentMode: .fit)
+        }
+        .animation(.snappy, value: start).animation(.snappy, value: end)
+        .accessibilityElement().accessibilityLabel(durationText)
+    }
+    /// 夜をまたぐときは2つに分ける
+    var segments: [(Int, Int)] {
+        start < end ? [(start, end)] : [(start, 1440), (0, end)].filter { $0.1 > $0.0 }
     }
     var durationText: String {
         let m = (end - start + 1440) % 1440
-        return m % 60 == 0 ? "\(m / 60) hours" : "\(m / 60)h \(m % 60)m"
-    }
-    func angle(_ minute: Int) -> Angle { .degrees(Double(minute) / 1440 * 360 - 90) }
-    func point(_ minute: Int, _ c: CGPoint, _ radius: CGFloat) -> CGPoint {
-        let a = angle(minute).radians
-        return CGPoint(x: c.x + radius * CGFloat(Foundation.cos(a)), y: c.y + radius * CGFloat(Foundation.sin(a)))
-    }
-    func minute(at p: CGPoint, _ c: CGPoint) -> Int {
-        var deg = atan2(p.y - c.y, p.x - c.x) * 180 / .pi + 90
-        if deg < 0 { deg += 360 }
-        return (Int((deg / 360 * 1440).rounded()) / 5 * 5) % 1440
-    }
-    func handle(_ symbol: String, _ value: Int, _ c: CGPoint, _ r: CGFloat, _ ring: CGFloat, set: @escaping (Int) -> Void) -> some View {
-        Image(systemName: symbol).font(.system(size: ring * 0.32, weight: .bold)).foregroundStyle(.white)
-            .frame(width: ring * 0.86, height: ring * 0.86)
-            .background(tint, in: Circle()).overlay(Circle().stroke(.white, lineWidth: 3).padding(4))
-            .position(point(value, c, r))
-            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                let new = minute(at: g.location, c)
-                if new != value { set(new); UISelectionFeedbackGenerator().selectionChanged() }
-            })
+        return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"
     }
 }
 
@@ -75,14 +54,16 @@ struct WeekdayPicker: View {
                     let on = days.contains(d)
                     Button {
                         if on { days.remove(d) } else { days.insert(d) }
+                        UISelectionFeedbackGenerator().selectionChanged()
                     } label: {
-                        Text(["S", "M", "T", "W", "T", "F", "S"][d - 1]).font(.title3.bold())
-                            .foregroundStyle(on ? .white : Color.wanMuted)
+                        Text(["日", "月", "火", "水", "木", "金", "土"][d - 1]).font(.headline)
+                            .foregroundStyle(on ? .white : Color.wanText)
                             .frame(width: size, height: size)
-                            .background(on ? tint : .clear, in: Circle())
-                            .overlay(Circle().stroke(Color(UIColor.systemGray4), lineWidth: on ? 0 : 1.5))
+                            .background { if on { Circle().fill(tint.gradient) } }
+                            .liquidGlass(Circle())
                             .contentShape(Circle())
                     }.buttonStyle(.plain).frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         }.frame(height: Self.size)
@@ -101,8 +82,8 @@ struct AddBlockFlow: View {
     @State private var saving = false
     var selection: Binding<FamilyActivitySelection> { kind == "time" ? $rule.selection : $limit.selection }
     var body: some View {
-        VStack(spacing: 18) {
-            StepDots(step: step, tint: model.timerTint).padding(.top, 26)
+        VStack(spacing: 20) {
+            StepBar(step: step, tint: model.timerTint).padding(.top, 28)
             Group {
                 switch step {
                 case 1: chooseKind
@@ -114,18 +95,18 @@ struct AddBlockFlow: View {
             if step == 1 {
                 Button { dismiss() } label: {
                     Text("あとで").font(.headline).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, minHeight: 58)
-                        .background(Color(UIColor.systemGray6), in: Capsule())
-                }
+                        .liquidGlass(Capsule())
+                }.buttonStyle(.plain)
             } else {
                 HStack(spacing: 14) {
                     Button { withAnimation { step -= 1 } } label: {
                         Text("戻る").font(.headline).foregroundStyle(Color.wanText).frame(maxWidth: .infinity, minHeight: 58)
-                            .background(Color(UIColor.systemGray6), in: Capsule())
-                    }
+                            .liquidGlass(Capsule())
+                    }.buttonStyle(.plain)
                     Button { next() } label: {
-                        Text(step == 4 ? "保存" : "次へ").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 58)
-                            .background(model.timerTint.opacity(canGoNext ? 1 : 0.4), in: Capsule())
-                    }.disabled(!canGoNext || saving)
+                        Text(step == 4 ? "保存" : "次へ").font(.headline.bold()).foregroundStyle(Color.themeAccent).frame(maxWidth: .infinity, minHeight: 58)
+                            .liquidGlass(Capsule(), tint: Color.themeAccent)
+                    }.buttonStyle(.plain).opacity(canGoNext ? 1 : 0.45).disabled(!canGoNext || saving)
                 }
             }
         }
@@ -165,70 +146,133 @@ struct AddBlockFlow: View {
             if ok { dismiss() }
         }
     }
+    /// 左にそろえた大きい見出し(ヘルスケアのような)
     func header(_ title: String, _ sub: String) -> some View {
-        VStack(spacing: 10) {
-            Text(title).font(.title2.bold())
-            Text(sub).font(.subheadline).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center)
-        }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(sub).font(.body).foregroundStyle(Color.wanMuted)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    /// まとまりの入れもの(ガラスの角丸)
+    func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content().padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity)
+            .liquidGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     var chooseKind: some View {
-        VStack(spacing: 18) {
-            header("ブロックのしかたを選ぶ", "あなたに合ったブロックを選ぼう")
-            kindCard("time", title: "時間帯ブロック", sub: "決めた時間にブロック(例: 寝る前)") { ClockIcon(tint: .orange, wedge: true) }
-            kindCard("limit", title: "使いすぎブロック", sub: "1日に使える時間をこえたらブロック") { ClockIcon(tint: .orange, wedge: false) }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .bottom) {
+                header("ブロックのしかた", "どちらかを選んでください")
+                DogFace(tint: model.timerTint, animated: true, expression: .lookUp).frame(width: 76, height: 76)
+            }.padding(.bottom, 6)
+            kindCard("time", title: "時間帯ブロック", sub: "決めた時間にブロック(例: 寝る前)", symbol: "moon.stars.fill", color: .indigo)
+            kindCard("limit", title: "使いすぎブロック", sub: "1日に使える時間をこえたらブロック", symbol: "hourglass", color: .orange)
         }
     }
-    func kindCard(_ value: String, title: String, sub: String, @ViewBuilder icon: () -> some View) -> some View {
+    func kindCard(_ value: String, title: String, sub: String, symbol: String, color: Color) -> some View {
         Button {
             kind = value
             withAnimation { step = 2 }
         } label: {
-            HStack(spacing: 18) {
-                icon().frame(width: 80, height: 80)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title).font(.title3.bold()).foregroundStyle(Color.wanText)
+            HStack(spacing: 16) {
+                Image(systemName: symbol).font(.title2.bold()).foregroundStyle(.white)
+                    .frame(width: 54, height: 54).background(color.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline).foregroundStyle(Color.wanText)
                     Text(sub).font(.subheadline).foregroundStyle(Color.wanMuted).multilineTextAlignment(.leading)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").font(.title3.bold()).foregroundStyle(model.timerTint)
-            }.padding(20).background(Color.themeCard, in: RoundedRectangle(cornerRadius: 24))
-                .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(UIColor.systemGray4)))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(Color.wanMuted)
+            }.padding(18).frame(maxWidth: .infinity)
+                .liquidGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }.buttonStyle(.plain)
     }
-    func timeBox(_ label: String, _ minute: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.subheadline).foregroundStyle(Color.wanMuted)
-            Text(String(format: "%d:%02d", minute / 60, minute % 60)).font(.title3.bold().monospacedDigit())
-                .frame(maxWidth: .infinity, minHeight: 50).background(Color(UIColor.systemGray6), in: RoundedRectangle(cornerRadius: 14))
+    static func date(_ minute: Int) -> Date {
+        Calendar.current.date(bySettingHour: minute / 60 % 24, minute: minute % 60, second: 0, of: Date()) ?? Date()
+    }
+    static func minute(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+    func timeRow(_ title: String, symbol: String, minute: Binding<Int>) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(model.timerTint).frame(width: 30)
+            Text(title).font(.headline)
+            Spacer()
+            DatePicker(title, selection: Binding(get: { Self.date(minute.wrappedValue) }, set: { minute.wrappedValue = Self.minute($0) }),
+                       displayedComponents: .hourAndMinute)
+                .labelsHidden().datePickerStyle(.compact)
+        }.frame(minHeight: 56)
+    }
+    func weekdays(_ days: Binding<Set<Int>>) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("くり返す曜日").font(.headline)
+            WeekdayPicker(days: days, tint: model.timerTint)
         }
     }
     var timeStep: some View {
-        VStack(spacing: 16) {
-            header("ブロックする時間", "24時間の時計の ▶ と ■ を動かして選びます")
-            HStack(spacing: 16) { timeBox("From", rule.startMinute); timeBox("To", rule.endMinute) }
-            TimeDial(start: $rule.startMinute, end: $rule.endMinute, tint: model.timerTint).frame(maxHeight: 320)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("ブロックする曜日").font(.subheadline).foregroundStyle(Color.wanMuted)
-                WeekdayPicker(days: $rule.weekdays, tint: model.timerTint)
-            }
-            if rule.durationMinutes < 15 { Text("15分以上にしてください").font(.caption).foregroundStyle(.red) }
-        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                header("ブロックする時間", "始まりと終わりの時刻を選びます")
+                card {
+                    VStack(spacing: 0) {
+                        timeRow("開始", symbol: "sunrise.fill", minute: $rule.startMinute)
+                        Divider().padding(.leading, 42)
+                        timeRow("終了", symbol: "sunset.fill", minute: $rule.endMinute)
+                    }
+                }
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("1日のうち").font(.subheadline).foregroundStyle(Color.wanMuted)
+                            Spacer()
+                            Text(DayBar(start: rule.startMinute, end: rule.endMinute, tint: model.timerTint).durationText)
+                                .font(.headline.monospacedDigit()).foregroundStyle(model.timerTint)
+                        }
+                        DayBar(start: rule.startMinute, end: rule.endMinute, tint: model.timerTint)
+                    }.padding(.vertical, 8)
+                }
+                weekdays($rule.weekdays)
+                if rule.durationMinutes < 15 { Text("15分以上にしてください").font(.footnote).foregroundStyle(.red) }
+            }.padding(.bottom, 12)
+        }.scrollIndicators(.hidden)
     }
     var limitStep: some View {
-        VStack(spacing: 16) {
-            header("1日に使える時間", "この時間をこえると、その日はブロックします")
-            ClockIcon(tint: .orange, wedge: false, minutes: limit.minutes).frame(width: 120, height: 120)
-            RulerPicker(values: Array(stride(from: 5, through: 480, by: 5)), value: $limit.minutes, label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-            Text("min").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 16)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("ブロックする曜日").font(.subheadline).foregroundStyle(Color.wanMuted)
-                WeekdayPicker(days: $limit.weekdays, tint: model.timerTint)
-            }
-        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                header("1日に使える時間", "この時間をこえると、その日はブロックします")
+                card {
+                    VStack(spacing: 4) {
+                        HStack(spacing: 14) {
+                            DogFace(tint: model.timerTint, animated: true, expression: limit.minutes <= 60 ? .sparkle : limit.minutes <= 180 ? .normal : .sleepy)
+                                .frame(width: 64, height: 64)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("1日").font(.subheadline).foregroundStyle(Color.wanMuted)
+                                Text(String(format: "%dh %02dm", limit.minutes / 60, limit.minutes % 60))
+                                    .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(model.timerTint)
+                                    .contentTransition(.numericText())
+                            }
+                            Spacer(minLength: 0)
+                        }.padding(.top, 10)
+                        HStack(spacing: 0) {
+                            Picker("時間", selection: Binding(get: { min(8, limit.minutes / 60) },
+                                                            set: { limit.minutes = max(5, $0 * 60 + limit.minutes % 60) })) {
+                                ForEach(0...8, id: \.self) { Text("\($0) h").tag($0) }
+                            }.pickerStyle(.wheel).frame(maxWidth: .infinity)
+                            Picker("分", selection: Binding(get: { limit.minutes % 60 / 5 * 5 },
+                                                           set: { limit.minutes = max(5, limit.minutes / 60 * 60 + $0) })) {
+                                ForEach(Array(stride(from: 0, to: 60, by: 5)), id: \.self) { Text("\($0) m").tag($0) }
+                            }.pickerStyle(.wheel).frame(maxWidth: .infinity)
+                        }.frame(height: 160).clipped()
+                    }
+                }
+                .animation(.snappy, value: limit.minutes)
+                weekdays($limit.weekdays)
+            }.padding(.bottom, 12)
+        }.scrollIndicators(.hidden)
     }
     var appsStep: some View {
         let s = selection.wrappedValue
-        return VStack(spacing: 20) {
+        return VStack(alignment: .leading, spacing: 22) {
             header("ブロックするアプリ", "ブロックしたいアプリやサイトを選びます")
             Button {
                 Task {
@@ -239,16 +283,17 @@ struct AddBlockFlow: View {
                 VStack(spacing: 14) {
                     Image(systemName: "apps.iphone.badge.plus").font(.system(size: 44)).foregroundStyle(model.timerTint)
                     Text(s.applicationTokens.isEmpty && s.categoryTokens.isEmpty ? "アプリを選ぶ" : "選び直す").font(.headline).foregroundStyle(model.timerTint)
-                }.frame(maxWidth: .infinity).padding(.vertical, 30).background(Color.themeTint, in: RoundedRectangle(cornerRadius: 24))
+                }.frame(maxWidth: .infinity).padding(.vertical, 30)
+                    .liquidGlass(RoundedRectangle(cornerRadius: 24, style: .continuous), tint: model.timerTint)
             }.buttonStyle(.plain)
             ScheduleAppIcons(selection: s)
         }
     }
     var nameStep: some View {
-        VStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 22) {
             header("名前をつける", "あとで見分けやすい名前にしましょう")
             TextField(kind == "time" ? "時間帯ブロック" : "使いすぎブロック", text: kind == "time" ? $rule.name : $limit.name)
-                .font(.title3).padding(16).background(Color(UIColor.systemGray6), in: RoundedRectangle(cornerRadius: 16))
+                .font(.title3).padding(16).liquidGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
             VStack(alignment: .leading, spacing: 12) {
                 if kind == "time" {
                     Label(String(format: "%d:%02d – %d:%02d", rule.startMinute / 60, rule.startMinute % 60, rule.endMinute / 60, rule.endMinute % 60), systemImage: "clock")
@@ -258,52 +303,25 @@ struct AddBlockFlow: View {
                     Label(BlockingSchedule(weekdays: limit.weekdays).weekdayText, systemImage: "calendar")
                 }
                 ScheduleAppIcons(selection: selection.wrappedValue)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(18).background(Color(UIColor.systemGray6), in: RoundedRectangle(cornerRadius: 18))
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                .liquidGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .onAppear { if kind == "time" && rule.name == "時間帯ブロック" { rule.name = "" }; if kind == "limit" && limit.name == "使いすぎブロック" { limit.name = "" } }
     }
 }
 
-/// ① — ② — ③ — ④
-struct StepDots: View {
+/// 上の進み具合(4つに分かれた細いバー)
+struct StepBar: View {
     var step: Int
     var tint: Color
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             ForEach(1...4, id: \.self) { i in
-                Text("\(i)").font(.subheadline.bold()).foregroundStyle(.white)
-                    .frame(width: 34, height: 34).background(i <= step ? tint : Color(UIColor.systemGray4), in: Circle())
-                if i < 4 { Rectangle().fill(Color(UIColor.systemGray4)).frame(width: 30, height: 2) }
+                Capsule().fill(i <= step ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(Color.wanMuted.opacity(0.25))).frame(height: 6)
             }
         }
-    }
-}
-
-/// 時計の絵(時間帯ブロック: オレンジのおうぎ形 / 使いすぎブロック: 60m)
-struct ClockIcon: View {
-    var tint: Color
-    var wedge: Bool
-    var minutes: Int = 60
-    var body: some View {
-        GeometryReader { geo in
-            let s = min(geo.size.width, geo.size.height)
-            ZStack {
-                Circle().stroke(Color.wanText, lineWidth: s * 0.05).padding(s * 0.03)
-                ForEach(0..<12, id: \.self) { i in
-                    Rectangle().fill(Color.wanText).frame(width: s * 0.025, height: s * 0.07)
-                        .offset(y: -s * 0.36).rotationEffect(.degrees(Double(i) * 30))
-                }
-                if wedge {
-                    Path { p in
-                        let c = CGPoint(x: s / 2, y: s / 2)
-                        p.move(to: c); p.addArc(center: c, radius: s * 0.38, startAngle: .degrees(-125), endAngle: .degrees(-55), clockwise: false); p.closeSubpath()
-                    }.fill(tint)
-                    Rectangle().fill(Color.wanText).frame(width: s * 0.25, height: s * 0.035).offset(x: s * 0.12)
-                    Circle().fill(Color.blue).frame(width: s * 0.1)
-                } else {
-                    Text("\(minutes)m").font(.system(size: s * 0.24, weight: .bold)).foregroundStyle(tint).minimumScaleFactor(0.5).padding(.horizontal, s * 0.12)
-                }
-            }.frame(width: s, height: s)
-        }.aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: 200)
+        .animation(.snappy, value: step)
+        .accessibilityElement().accessibilityLabel("4つのうち\(step)つめ")
     }
 }
