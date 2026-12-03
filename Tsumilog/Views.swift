@@ -19,6 +19,7 @@ func timeLabel(_ seconds: Double) -> String {
 struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
     @State private var exporting = false
+    @State private var clearing = false
     @EnvironmentObject var model: StudyModel
     @State private var picker: String?
     @State private var showPicker = false
@@ -88,16 +89,22 @@ struct SettingsView: View {
                 }))
             } header: { Text("削除の防止") } footer: { Text("オンのあいだは、WanLock もほかのアプリも消せません。消したいときはオフにしてください。ホーム画面でWanLockのアイコンを長押ししても設定できます。") }
             Section("時間") {
-                Picker("勉強", selection: binding(\.focusMinutes)) { ForEach([15, 25, 30, 45, 50], id: \.self) { Text("\($0) min").tag($0) } }.disabled(active)
-                Picker("休憩", selection: binding(\.restMinutes)) { ForEach([5, 10, 15], id: \.self) { Text("\($0) min").tag($0) } }.disabled(active)
+                Picker("勉強", selection: binding(\.focusMinutes)) { ForEach([15, 25, 30, 45, 50], id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) } }.disabled(active)
+                Picker("休憩", selection: binding(\.restMinutes)) { ForEach([5, 10, 15], id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) } }.disabled(active)
             }
             Section("データ") {
                 Button("記録を書き出す") { exporting = true }.disabled(model.state.records.isEmpty)
+                // 前の版で入ってしまったおかしな記録を、まとめて消せるように
+                Button("集中の記録をすべて消す", role: .destructive) { clearing = true }.disabled(model.state.records.isEmpty || active)
                 Text("記録は端末内に保存します。アプリを削除すると記録も消えます。")
                 Text("WanLock 1.0 · テスト版").foregroundStyle(Color.wanMuted)
             }
         }.foregroundStyle(Color.wanText).tint(Color.themeAccent).greenNavigationTitle("設定")
             .toolbar { Button("完了") { dismiss() } }
+            .confirmationDialog("集中の記録をすべて消しますか？", isPresented: $clearing, titleVisibility: .visible) {
+                Button("すべて消す", role: .destructive) { model.save { $0.records = [] } }
+                Button("やめる", role: .cancel) {}
+            } message: { Text("今日の合計・統計・グラフが0に戻ります。元に戻せません。") }
             .fileExporter(isPresented: $exporting, document: CSVFile(text: model.csv), contentType: .commaSeparatedText, defaultFilename: "WanLock") { result in
                 if case .failure = result { model.error = "書き出せませんでした。" }
             }

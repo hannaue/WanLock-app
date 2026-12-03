@@ -137,7 +137,8 @@ import ManagedSettings
         if state.restrictions && !authorized { error = "アプリ制限を使うには、設定からスクリーンタイムを許可してください。"; return }
         let oldTimers = center.activities.filter { name in !["block.", "limit.", "unblock."].contains { name.rawValue.hasPrefix($0) } }
         if !oldTimers.isEmpty { center.stopMonitoring(oldTimers) }
-        let now = Date()
+        // ちょうどの秒から始める(タイマーの数字が1秒ずつきれいに進むように)
+        let now = wholeSecond(Date())
         let session = state.makeSession(at: now)
         save { $0.session = session }
         guard state.session != nil else { return }
@@ -174,7 +175,7 @@ import ManagedSettings
     func pause() {
         guard let session = state.session, session.pausedAt == nil, state.phase(at: Date()) == "focus" else { return }
         // 先に止めた時刻を記録してから、見張りを止める
-        save { $0.session?.pausedAt = Date() }
+        save { $0.session?.pausedAt = wholeSecond(Date()) }
         center.stopMonitoring([DeviceActivityName(session.id.uuidString)])
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-end", "rest-end"])
         react(.notice, seconds: 2)
@@ -182,7 +183,7 @@ import ManagedSettings
     /// 再開(止めていたぶん、終わりの時刻をうしろにずらす)
     func resume() async {
         guard let session = state.session, let pausedAt = session.pausedAt else { return }
-        let gap = Date().timeIntervalSince(pausedAt)
+        let gap = max(0, wholeSecond(Date()).timeIntervalSince(pausedAt).rounded())
         save {
             $0.session?.start += gap
             $0.session?.focusEnd += gap
