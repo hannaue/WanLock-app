@@ -333,9 +333,11 @@ struct TagPickerView: View {
             Group {
                 if model.state.userKind == nil || chooseKind { kindChooser } else { tagList }
             }
-            .greenNavigationTitle(model.state.userKind == nil || chooseKind ? "あなたについて" : "科目タグを選ぶ")
+            .greenNavigationTitle(model.state.userKind == nil || chooseKind ? "あなたについて" : "タグを選ぶ")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { if chooseKind && model.state.userKind != nil { chooseKind = false } else { dismiss() } } label: { Image(systemName: "chevron.left") }.accessibilityLabel("戻る")
+                }
                 if model.state.userKind != nil && !chooseKind {
                     ToolbarItem(placement: .primaryAction) {
                         Button { chooseKind = true } label: { Image(systemName: model.state.userKind == "worker" ? "laptopcomputer" : "graduationcap") }.accessibilityLabel("学生かどうかを変える")
@@ -357,32 +359,61 @@ struct TagPickerView: View {
                 Button("キャンセル", role: .cancel) { newName = "" }
             }
             .sheet(isPresented: $manage) { TagManagerView() }
+            .onAppear(perform: upgradeDefaults)
         }.presentationDetents([.large])
+    }
+    /// 前のバージョンのタグのままなら、新しいタグに入れかえる(自分で変えたタグはそのまま)
+    func upgradeDefaults() {
+        guard let tags = model.state.tags, StudyTag.oldDefaultNames.contains(tags.map(\.name)) else { return }
+        model.save { state in
+            let fresh = StudyTag.defaults(for: state.userKind)
+            state.tags = fresh
+            let current = state.subject
+            if !fresh.contains(where: { tag in tag.name == current }), let first = fresh.first { state.subject = first.name }
+        }
     }
     var tagList: some View {
         ScrollView {
-            VStack(spacing: 24) {
-                Text("タグはいつでも変えられます").font(.subheadline).foregroundStyle(Color.wanMuted)
-                FlowLayout(spacing: 12) {
-                    Button { adding = true } label: { chip(Image(systemName: "plus.square"), "タグを追加", selected: false) }
+            VStack(spacing: 28) {
+                HStack(spacing: 8) {
+                    Text("タグはいつでも変えられます")
+                    Image(systemName: "arrow.triangle.2.circlepath").font(.footnote.bold()).foregroundStyle(.white)
+                        .frame(width: 24, height: 24).background(Color(red: 0.36, green: 0.62, blue: 0.95), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }.font(.body).foregroundStyle(Color.wanText)
+                FlowLayout(spacing: 14) {
+                    Button { adding = true } label: {
+                        chip(Image(systemName: "plus.square").foregroundStyle(Color.wanText), "タグを追加", selected: false)
+                    }.buttonStyle(.plain)
                     ForEach(model.state.tagList) { tag in
-                        Button {
-                            model.save { $0.subject = tag.name }; dismiss()
-                        } label: { chip(Image(systemName: tag.name == model.state.subject ? "checkmark.circle" : "tag").foregroundStyle(hexColor(tag.colorHex)), tag.name, selected: tag.name == model.state.subject, color: hexColor(tag.colorHex)) }
+                        let selected = tag.name == model.state.subject
+                        let color = hexColor(tag.colorHex)
+                        Button { model.save { $0.subject = tag.name } } label: {
+                            chip(Image(systemName: selected ? "checkmark.circle.fill" : "tag.fill")
+                                    .symbolRenderingMode(selected ? .palette : .monochrome)
+                                    .foregroundStyle(selected ? Color.black.opacity(0.75) : color, color),
+                                 tag.name, selected: selected, color: color)
+                        }.buttonStyle(.plain)
                     }
                 }
-                Button { manage = true } label: { Label("タグを整理する", systemImage: "tag") }.foregroundStyle(Color.wanMuted).padding(.top, 20)
+            }.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
+        }
+        // 下に固定: タグを整理する、決定
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 18) {
+                Button { manage = true } label: { Label("タグを整理する", systemImage: "tag").font(.title3) }.foregroundStyle(Color.wanMuted)
                 Button { dismiss() } label: {
-                    Text("決定").font(.title3.bold()).foregroundStyle(Color.themeAccent).frame(maxWidth: .infinity, minHeight: 58).liquidGlass(Capsule(), tint: Color.themeAccent)
-                }.padding(.top, 8)
-            }.padding(24)
+                    Text("決定").font(.title3.bold()).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 60)
+                        .background(LinearGradient(colors: [model.timerTint.opacity(0.75), model.timerTint], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                }
+            }.padding(.horizontal, 24).padding(.bottom, 12).padding(.top, 8)
         }
     }
     func chip(_ icon: some View, _ text: String, selected: Bool, color: Color? = nil) -> some View {
-        HStack(spacing: 8) { icon; Text(text) }.font(.title3).foregroundStyle(Color.wanText)
-            .padding(.horizontal, 20).padding(.vertical, 14)
+        HStack(spacing: 10) { icon.font(.title3); Text(text).font(.title3.weight(.medium)).lineLimit(1) }.foregroundStyle(Color.wanText)
+            .padding(.horizontal, 22).frame(minHeight: 50)
             .background(Color.focusCard, in: Capsule())
-            .overlay(Capsule().stroke(selected ? (color ?? model.timerTint) : .clear, lineWidth: 2.5))
+            .overlay(Capsule().inset(by: 1.25).stroke(selected ? (color ?? model.timerTint) : .clear, lineWidth: 2.5))
+            .contentShape(Capsule())
     }
     var kindChooser: some View {
         VStack(spacing: 24) {

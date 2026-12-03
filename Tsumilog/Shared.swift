@@ -336,11 +336,18 @@ struct StudyTag: Codable, Identifiable, Hashable {
     var name: String
     var colorHex: String
     static let palette = ["#7CC4FF", "#F5A9D8", "#F6C98A", "#F2D35B", "#B8E39B", "#5ED0F0", "#5A5BD6", "#C9D1D9", "#FF9F8E", "#9B7BFF"]
+    /// はじめから入っているタグ(学生と、それ以外)。色は名前ごとに決めておく
+    static let studentDefaults: [(String, String)] = [
+        ("課題", "#8CCBFF"), ("試験勉強", "#F5B8E8"), ("研究", "#F9D3A8"), ("授業の復習", "#F7D046"), ("インターン", "#C8F0A0"),
+        ("運動", "#5ED8F0"), ("読書", "#4A4FD0"), ("趣味", "#D9A8F0"), ("進路", "#F5B07A"), ("デジタルデトックス", "#6FE0D0"), ("その他", "#D8DEE4")]
+    static let workerDefaults: [(String, String)] = [
+        ("仕事", "#8CCBFF"), ("勉強", "#F5B8E8"), ("読書", "#F9D3A8"), ("瞑想", "#F7D046"), ("ミーティング", "#C8F0A0"),
+        ("運動", "#5ED8F0"), ("趣味", "#4A4FD0"), ("デジタルデトックス", "#D9A8F0"), ("その他", "#D8DEE4")]
+    /// 前のバージョンで入っていたタグ(自分で変えていなければ、新しいタグに入れかえる)
+    static let oldDefaultNames: [[String]] = [["仕事", "勉強", "読書", "運動", "趣味", "家事", "その他"],
+                                              ["総合", "数学", "国語", "英語", "理科", "社会", "読書", "趣味", "その他"]]
     static func defaults(for kind: String?) -> [StudyTag] {
-        let names = kind == "worker"
-            ? ["仕事", "勉強", "読書", "運動", "趣味", "家事", "その他"]
-            : ["総合", "数学", "国語", "英語", "理科", "社会", "読書", "趣味", "その他"]
-        return names.enumerated().map { StudyTag(name: $0.element, colorHex: palette[$0.offset % palette.count]) }
+        (kind == "worker" ? workerDefaults : studentDefaults).map { StudyTag(name: $0.0, colorHex: $0.1) }
     }
 }
 /// ブロックを解除した記録

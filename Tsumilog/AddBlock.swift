@@ -65,21 +65,27 @@ struct TimeDial: View {
 struct WeekdayPicker: View {
     @Binding var days: Set<Int>
     var tint: Color
+    /// ホームの丸いボタンと同じ大きさ(入らない画面では、7つが入る大きさに)
+    static let size: CGFloat = 50
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { d in
-                let on = days.contains(d)
-                Button {
-                    if on { days.remove(d) } else { days.insert(d) }
-                } label: {
-                    Text(["S", "M", "T", "W", "T", "F", "S"][d - 1]).font(.headline)
-                        .foregroundStyle(on ? .white : Color.wanMuted)
-                        .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
-                        .background(on ? tint : .clear, in: Circle())
-                        .overlay(Circle().stroke(Color(UIColor.systemGray4), lineWidth: on ? 0 : 1))
-                }.buttonStyle(.plain)
+        GeometryReader { geo in
+            let size = min(Self.size, (geo.size.width - 6 * 4) / 7)
+            HStack(spacing: 0) {
+                ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { d in
+                    let on = days.contains(d)
+                    Button {
+                        if on { days.remove(d) } else { days.insert(d) }
+                    } label: {
+                        Text(["S", "M", "T", "W", "T", "F", "S"][d - 1]).font(.title3.bold())
+                            .foregroundStyle(on ? .white : Color.wanMuted)
+                            .frame(width: size, height: size)
+                            .background(on ? tint : .clear, in: Circle())
+                            .overlay(Circle().stroke(Color(UIColor.systemGray4), lineWidth: on ? 0 : 1.5))
+                            .contentShape(Circle())
+                    }.buttonStyle(.plain).frame(maxWidth: .infinity)
+                }
             }
-        }
+        }.frame(height: Self.size)
     }
 }
 
