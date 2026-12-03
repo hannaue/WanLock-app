@@ -258,7 +258,7 @@ struct CountdownTimerView: View {
             VStack(spacing: 4) {
                 DogFace(tint: model.timerTint, animated: true, expression: model.dogExpression).frame(width: 80, height: 80)
                     .lookOnTap { model.tapDog() }
-                Text(clockText(remaining)).font(.largeTitle.bold()).monospacedDigit().foregroundStyle(Color.wanText)
+                Text(clockText(remaining, hours: false)).font(.largeTitle.bold()).monospacedDigit().foregroundStyle(Color.wanText)
             }
         }.frame(width: 250, height: 250)
             .accessibilityElement(children: .ignore).accessibilityLabel("残り\(Int(remaining) / 60)分\(Int(remaining) % 60)秒")

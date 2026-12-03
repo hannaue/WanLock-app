@@ -122,7 +122,7 @@ struct QuickBlockView: View {
                     VStack(spacing: 6) {
                         FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                             .lookOnTap { model.tapDog() }
-                        Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60)))
+                        Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
                             .font(.system(size: 170, weight: .heavy, design: .monospaced))
                             .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
                             // 画面の横いっぱいに大きく
@@ -147,7 +147,7 @@ struct QuickBlockView: View {
             // 統計のメーターと同じ、今日の目標の進み具合(集中中も休憩中も同じ意味)
             FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                 .lookOnTap { model.tapDog() }
-            Text(clockText(display(now: now, phase: phase)))
+            Text(clockText(display(now: now, phase: phase), hours: false))
                 .font(.system(size: 170, weight: .heavy, design: .monospaced))
                 .foregroundStyle(model.paused ? Color.wanMuted : model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
                 // 画面の横いっぱいに大きく
