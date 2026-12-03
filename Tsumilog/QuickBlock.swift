@@ -123,7 +123,7 @@ struct QuickBlockView: View {
                         FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                             .lookOnTap { model.tapDog() }
                         Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
-                            .font(.system(size: 88, weight: .bold)).monospacedDigit()
+                            .font(.system(size: 128, weight: .heavy, design: .monospaced)).kerning(-4)
                             .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.5)
                     }
                     Button { apps = true } label: { appsRow }.buttonStyle(.plain)
@@ -146,7 +146,7 @@ struct QuickBlockView: View {
             FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                 .lookOnTap { model.tapDog() }
             Text(clockText(display(now: now, phase: phase), hours: false))
-                .font(.system(size: 88, weight: .bold)).monospacedDigit()
+                .font(.system(size: 128, weight: .heavy, design: .monospaced)).kerning(-4)
                 .foregroundStyle(model.paused ? Color.wanMuted : model.timerTint).lineLimit(1).minimumScaleFactor(0.5)
             // 今日の目標までの進み具合(集中しているあいだも、1秒ずつ増える)
             HStack(spacing: 6) {
