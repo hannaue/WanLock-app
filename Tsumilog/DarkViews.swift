@@ -172,7 +172,8 @@ struct FocusHomeView: View {
             FocusHeader(title: model.state.phase(at: Date()) == "rest" ? "休憩" : "集中")
             ScrollView {
                 TimelineView(.periodic(from: secondEpoch, by: 1)) { context in
-                    let now = wholeSecond(context.date)
+                    // 一時停止中は、止めた時刻のまま(残り時間が減らないように)
+                    let now = model.state.session?.pausedAt ?? wholeSecond(context.date)
                     let phase = model.state.phase(at: now)
                     let end = phase == "focus" ? model.state.session?.focusEnd : model.state.session?.restEnd
                     let remaining = end.map { max(0, ceil($0.timeIntervalSince(now))) } ?? Double(model.state.focusMinutes * 60)

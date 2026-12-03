@@ -21,6 +21,9 @@ final class Monitor: DeviceActivityMonitor {
                 // OSのお知らせが早く来ても、本当に集中の終わりの近くでなければ「終わった」にしない(時間がずれないように)
                 if focusEnded, session.pausedAt == nil, Date() >= session.focusEnd.addingTimeInterval(-90) { $0.session?.focusFinished = true }
                 if ended {
+                    // アプリが見張りを止めたとき(途中でやめた・一時停止)にも、ここに来る。
+                    // 本当の終わりの近くでなければ何もしない(途中でやめたのに、最後までの時間が記録されないように)
+                    guard session.pausedAt == nil, Date() >= session.restEnd.addingTimeInterval(-90) else { return }
                     // 自動くり返しがオンなら、次の集中を始める
                     if let started = StudyDisk.continueCycle(&$0, at: max(Date(), session.restEnd)) {
                         next = started

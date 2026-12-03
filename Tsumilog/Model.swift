@@ -97,6 +97,8 @@ import ManagedSettings
                 if $0.dailyGoal == 100 && $0.goalWeekday == nil && $0.goalWeekend == nil { $0.dailyGoal = 60 }
                 // まちがえて押したときの、1分未満の記録は消す(前の版で残ったもの)
                 if $0.records.contains(where: { $0.seconds < 60 }) { $0.records.removeAll { $0.seconds < 60 } }
+                // 前の版で、時間を数え上げる集中を途中でやめたときに入ってしまった12時間の記録は消す
+                if $0.records.contains(where: { $0.seconds >= 12 * 3600 - 60 }) { $0.records.removeAll { $0.seconds >= 12 * 3600 - 60 } }
                 // 集中中は、いつもすべてのアプリをブロック(使えるアプリは自分で選ぶ)
                 if $0.blockAllDefault != true { $0.restrictions = true; $0.blockAllDefault = true }
                 started = StudyDisk.continueCycle(&$0, at: Date())
@@ -143,8 +145,10 @@ import ManagedSettings
     }
     func stop() {
         let quitEarly = state.phase(at: Date()) == "focus" && state.session?.countUp != true
-        if let session = state.session { center.stopMonitoring([DeviceActivityName(session.id.uuidString)]) }
+        let running = state.session
+        // 先に記録してから見張りを止める(止めたときに、見張りが「最後まで集中した」と記録しないように)
         save { $0.stop(at: Date()) }
+        if let running { center.stopMonitoring([DeviceActivityName(running.id.uuidString)]) }
         if quitEarly { react(.sulk, seconds: 4) }
         SocialModel.shared.push(state, force: true)   // 集中を途中でやめた: すねる
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-end", "rest-end"])
@@ -164,9 +168,10 @@ import ManagedSettings
     /// 一時停止(ブロックはそのまま。時間だけ止める)
     func pause() {
         guard let session = state.session, session.pausedAt == nil, state.phase(at: Date()) == "focus" else { return }
+        // 先に止めた時刻を記録してから、見張りを止める
+        save { $0.session?.pausedAt = Date() }
         center.stopMonitoring([DeviceActivityName(session.id.uuidString)])
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-end", "rest-end"])
-        save { $0.session?.pausedAt = Date() }
         react(.notice, seconds: 2)
     }
     /// 再開(止めていたぶん、終わりの時刻をうしろにずらす)
