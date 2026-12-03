@@ -24,7 +24,9 @@ extension MascotIconMood {
 }
 
 extension DogExpression {
-    var pose: DogPose { .from(values) }
+    var pose: DogPose { Self.poses[self] ?? .from(values) }
+    /// 毎コマ作り直さないよう、先に作っておく
+    private static let poses: [DogExpression: DogPose] = Dictionary(uniqueKeysWithValues: allCases.map { ($0, DogPose.from($0.values)) })
 }
 
 /// 表情を決める数字。玉の回転(yaw/pitch)、顔の傾き(rot)、耳の回転(roll)と、部品ごとの値。
@@ -37,7 +39,9 @@ struct DogPose: Equatable {
     /// 正面から見た鼻の位置(fx, fy)を、玉の回転角に直して作る
     static func from(_ v: [String: Double]) -> DogPose {
         let r = DogRenderer.radius
-        let fx = v["fx"] ?? 2, fy = v["fy"] ?? 230
+        // 顔を玉のふちに寄せすぎると、つぶれて小さく見える。どの表情でも顔の大きさがそろうよう、正面寄りにする
+        let near = 0.45
+        let fx = (v["fx"] ?? 2) * near, fy = (v["fy"] ?? 230) * near
         let pitch = asin(max(-0.95, min(0.95, fy / r)))
         let yaw = asin(max(-0.95, min(0.95, fx / (r * cos(pitch)))))
         var rest = v
@@ -50,8 +54,45 @@ struct DogPose: Equatable {
         func m(_ x: Double, _ y: Double, _ t: Double) -> Double { x + (y - x) * t }
         var v: [String: Double] = [:]
         for k in Set(values.keys).union(b.values.keys) { v[k] = m(self[k], b[k], shape) }
-        return DogPose(yaw: m(yaw, b.yaw, move), pitch: m(pitch, b.pitch, move), rot: m(rot, b.rot, move),
-                       roll: m(roll, b.roll, move), values: v)
+        // 向きは、玉の上をいちばん近い道で回す(横・縦・傾きを別々に動かさない)
+        let t = DogTurn.between(DogTurn(yaw: yaw, pitch: pitch, rot: rot), DogTurn(yaw: b.yaw, pitch: b.pitch, rot: b.rot), move).angles
+        return DogPose(yaw: t.yaw, pitch: t.pitch, rot: t.rot, roll: m(roll, b.roll, move), values: v)
+    }
+}
+
+/// 玉の向き(四元数)。2つの向きのあいだを、玉が転がるようになめらかにつなぐ
+struct DogTurn {
+    var w: Double, x: Double, y: Double, z: Double
+    init(w: Double, x: Double, y: Double, z: Double) { self.w = w; self.x = x; self.y = y; self.z = z }
+    /// DogRenderer.project と同じ順(傾き → 縦 → 横)
+    init(yaw: Double, pitch: Double, rot: Double) {
+        let a = yaw / 2, b = -pitch / 2, c = rot * .pi / 360
+        let qy = DogTurn(w: cos(a), x: 0, y: sin(a), z: 0)
+        let qx = DogTurn(w: cos(b), x: sin(b), y: 0, z: 0)
+        let qz = DogTurn(w: cos(c), x: 0, y: 0, z: sin(c))
+        self = qy.times(qx).times(qz)
+    }
+    func times(_ q: DogTurn) -> DogTurn {
+        let nw: Double = w * q.w - x * q.x - y * q.y - z * q.z
+        let nx: Double = w * q.x + x * q.w + y * q.z - z * q.y
+        let ny: Double = w * q.y - x * q.z + y * q.w + z * q.x
+        let nz: Double = w * q.z + x * q.y - y * q.x + z * q.w
+        return DogTurn(w: nw, x: nx, y: ny, z: nz)
+    }
+    static func between(_ a: DogTurn, _ b: DogTurn, _ t: Double) -> DogTurn {
+        var d: Double = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z
+        let sign: Double = d < 0 ? -1 : 1
+        d = min(1, abs(d))
+        let angle = acos(d)
+        var ka = 1 - t, kb = t
+        if angle > 0.0001 { ka = sin((1 - t) * angle) / sin(angle); kb = sin(t * angle) / sin(angle) }
+        kb *= sign
+        return DogTurn(w: a.w * ka + b.w * kb, x: a.x * ka + b.x * kb, y: a.y * ka + b.y * kb, z: a.z * ka + b.z * kb)
+    }
+    var angles: (yaw: Double, pitch: Double, rot: Double) {
+        let fx: Double = 2 * (x * z + w * y), fy: Double = 2 * (y * z - w * x), fz: Double = 1 - 2 * (x * x + y * y)
+        let ux: Double = 2 * (x * y + w * z), uy: Double = 1 - 2 * (x * x + z * z)
+        return (atan2(fx, fz), asin(max(-1, min(1, fy))), atan2(ux, uy) * 180 / .pi)
     }
 }
 
@@ -61,6 +102,8 @@ struct DogFace: View {
     var mood: MascotIconMood = .neutral
     /// 状況と関係なく表情を指定したいとき
     var expression: DogExpression? = nil
+    /// 表示したときの、ぽよんとした動きをするか
+    var intro = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 押されたところ(そっちを向く)
@@ -69,44 +112,38 @@ struct DogFace: View {
     @State private var fromPose: DogPose?
     @State private var toExpression: DogExpression?
     @State private var changedAt = Date.distantPast
+    /// 押されたときに、前の「見る向き」から続けて動かすためのずれ
+    @State private var lookYaw = 0.0
+    @State private var lookPitch = 0.0
     /// 表情を切り替えている最中か(止まっている絵のワンちゃんも、切り替えのあいだだけ動かす)
     @State private var transitioning = false
     /// 表示したときの、ぽよんとした動き
     @State private var appeared = false
+    @State private var visible = true
 
-    private static let duration = 1.5
+    private static let duration = 1.8
     private var target: DogExpression { expression ?? mood.dogExpression }
 
     var body: some View {
         Group {
-            if (animated || transitioning) && !reduceMotion && scenePhase == .active {
-                TimelineView(.animation) { context in
+            if (animated || transitioning) && visible && !reduceMotion && scenePhase == .active {
+                // いつも毎秒60コマで、なめらかに
+                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
                     let live = livePose(at: context.date)
                     canvas(pose: live.pose, time: context.date.timeIntervalSinceReferenceDate, progress: live.progress,
-                           faceAlpha: live.faceAlpha, live: true)
+                           sway: animated ? 1 : sin(.pi * live.progress), live: true)
                 }
             } else {
-                canvas(pose: target.pose, time: 0, progress: 1, faceAlpha: 1, live: false)
+                canvas(pose: target.pose, time: 0, progress: 1, sway: 0, live: false)
             }
         }
-        .scaleEffect(appeared || reduceMotion ? 1 : 0.82)
-        .onAppear {
-            guard !reduceMotion, !appeared else { return }
-            // 表示したとき: 少し小さいところから、ぽよんと出てきて、横を見てから今の顔へ
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.55)) { appeared = true }
-            var start = target.pose
-            start.yaw += 0.35
-            start.pitch -= 0.12
-            fromPose = start
-            toExpression = target
-            changedAt = Date()
-            transitioning = true
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.1) * 1_000_000_000))
-                if Date().timeIntervalSince(changedAt) >= Self.duration { transitioning = false }
-            }
-        }
-        .onChange(of: look) { _, _ in
+        // 出てくるときに大きさを変えたり、急に横を向いたりしない(大きさがばらばらに見えるため)
+        .onDisappear { visible = false }
+        .onAppear { visible = true }
+        .onChange(of: look) { old, _ in
+            let rest = lookOffset(old, at: Date())
+            lookYaw = rest.yaw
+            lookPitch = rest.pitch
             transitioning = true
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64((Self.lookTime + 0.1) * 1_000_000_000))
@@ -116,7 +153,7 @@ struct DogFace: View {
         }
         .onChange(of: target) { _, newValue in
             let now = Date()
-            fromPose = livePose(at: now).pose
+            fromPose = basePose(at: now).pose
             toExpression = newValue
             changedAt = now
             transitioning = true
@@ -129,53 +166,42 @@ struct DogFace: View {
     }
 
     /// 今の表情(切り替えの途中なら、途中の形)
-    private func livePose(at date: Date) -> (pose: DogPose, progress: Double, faceAlpha: Double) {
+    private func livePose(at date: Date) -> (pose: DogPose, progress: Double) {
         var result = basePose(at: date)
-        // 押されたほうへ、なめらかに顔を向けて、少ししたら戻る
-        if let look {
-            let t = date.timeIntervalSince(look.at)
-            if t >= 0 && t < Self.lookTime {
-                let rise = Self.smoother(min(1, t / 0.45))
-                let fall = t < 1.6 ? 1 : 1 - Self.smoother((t - 1.6) / (Self.lookTime - 1.6))
-                let amount = rise * fall
-                result.pose.yaw += look.x * 0.6 * amount
-                result.pose.pitch += look.y * 0.4 * amount
-            }
-        }
+        let offset = lookOffset(look, at: date)
+        result.pose.yaw += offset.yaw
+        result.pose.pitch += offset.pitch
         return result
     }
+    /// 押されたほうへ、なめらかに顔を向けて、少ししたら戻る(続けて押されても、今の向きから動く)
+    private func lookOffset(_ look: DogLook?, at date: Date) -> (yaw: Double, pitch: Double) {
+        guard let look else { return (0, 0) }
+        let t = date.timeIntervalSince(look.at)
+        guard t < Self.lookTime else { return (0, 0) }
+        let rise = Self.smoother(t / 0.6)
+        let fall = 1 - Self.smoother((t - 1.6) / (Self.lookTime - 1.6))
+        let yaw: Double = lookYaw + (look.x * 0.4 - lookYaw) * rise
+        let pitch: Double = lookPitch + (look.y * 0.25 - lookPitch) * rise
+        return (yaw * fall, pitch * fall)
+    }
     static let lookTime = 2.9
-    private func basePose(at date: Date) -> (pose: DogPose, progress: Double, faceAlpha: Double) {
+    private func basePose(at date: Date) -> (pose: DogPose, progress: Double) {
         let to = (toExpression ?? target).pose
-        guard let from = fromPose else { return (to, 1, 1) }
+        guard let from = fromPose else { return (to, 1) }
         let k = min(1, max(0, date.timeIntervalSince(changedAt) / Self.duration))
-        var pose = from.mixed(to: to, move: Self.settle(k), shape: Self.smoother(k))
+        if k >= 1 { return (to, 1) }
+        var pose = from.mixed(to: to, move: Self.smoother(k), shape: Self.smoother(k))
         // 玉がころんと回るように、途中で少し横・上を向いてから戻る
         let arc = sin(.pi * Self.smoother(k))
-        pose.yaw += 0.22 * arc
-        pose.pitch -= 0.08 * arc
-        var alpha = 1.0
-        // 顔の傾きが大きく変わるときは、くるっと回さずに、ふわっと消えて出てくる(なめらかに)
-        if abs(to.rot - from.rot) > 30 {
-            pose.rot = k < 0.5 ? from.rot : to.rot
-            alpha = Self.smoother(abs(cos(.pi * k)))
-        }
-        return (pose, k, alpha)
+        pose.yaw += 0.10 * arc
+        pose.pitch -= 0.04 * arc
+        return (pose, k)
     }
 
-    // ゆっくり動き出して、ゆっくり止まる
-    private static func easeInOut(_ k: Double) -> Double {
-        k < 0.5 ? 4 * k * k * k : 1 - pow(-2 * k + 2, 3) / 2
-    }
     // とてもなめらか(はじめと終わりの速さが0)
     private static func smoother(_ k: Double) -> Double {
         let x = min(1, max(0, k))
         return x * x * x * (x * (x * 6 - 15) + 10)
-    }
-    // ほんの少し行き過ぎてから止まる(行き過ぎは控えめ)
-    private static func settle(_ k: Double) -> Double {
-        let c = 0.6, x = k - 1
-        return 1 + (c + 1) * x * x * x + c * x * x
     }
 
     private var ink: Color {
@@ -189,11 +215,25 @@ struct DogFace: View {
         return red * 0.2126 + green * 0.7152 + blue * 0.0722 < 0.38 ? .white : .black
     }
 
-    private func canvas(pose: DogPose, time: Double, progress: Double, faceAlpha: Double, live: Bool) -> some View {
+    /// 毛の色を、白か黒に少し寄せた色(立体感の光と影)
+    private func shade(_ amount: Double, toward white: Bool) -> Color {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        #if os(macOS)
+        guard let color = NSColor(tint).usingColorSpace(.sRGB) else { return tint }
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        #else
+        guard UIColor(tint).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return tint }
+        #endif
+        let target: CGFloat = white ? 1 : 0, k = CGFloat(amount)
+        return Color(red: red + (target - red) * k, green: green + (target - green) * k, blue: blue + (target - blue) * k, opacity: alpha)
+    }
+
+    private func canvas(pose: DogPose, time: Double, progress: Double, sway: Double, live: Bool) -> some View {
         let fur = tint, ink = ink
+        let light = shade(0.38, toward: true), dark = shade(0.28, toward: false), ear = shade(0.14, toward: false)
         return Canvas { context, size in
             DogRenderer.draw(in: &context, size: size, pose: pose, time: time, progress: progress,
-                             faceAlpha: faceAlpha, live: live, fur: fur, ink: ink)
+                             sway: sway, live: live, fur: fur, ink: ink, furLight: light, furDark: dark, furEar: ear)
         }
     }
 }
@@ -288,18 +328,6 @@ enum DogRenderer {
     }
 
     // ---- 体と耳 ----
-    static let bumps: [(CGPoint, Double)] = {
-        var seed = 11
-        func rnd() -> Double { seed = (seed * 9301 + 49297) % 233280; return Double(seed) / 233280 }
-        var list: [(CGPoint, Double)] = [(pt(cx, cy), 445)]
-        for i in 0..<20 {
-            let a = Double(i) / 20 * .pi * 2 + rnd() * 0.1
-            let rr = 405 + rnd() * 25, r = 92 + rnd() * 34
-            list.append((pt(cx + cos(a) * rr, cy + sin(a) * rr), r))
-        }
-        return list
-    }()
-
     static let heartBody: Path = {
         var path = Path()
         for i in 0...64 {
@@ -357,7 +385,8 @@ enum DogRenderer {
     }
 
     static func draw(in context: inout GraphicsContext, size: CGSize, pose: DogPose, time t: Double,
-                     progress k: Double, faceAlpha: Double, live: Bool, fur: Color, ink: Color) {
+                     progress k: Double, sway: Double, live: Bool, fur: Color, ink: Color,
+                     furLight: Color? = nil, furDark: Color? = nil, furEar: Color? = nil) {
         let scale = min(size.width, size.height) / 1400
         context.translateBy(x: (size.width - 1400 * scale) / 2 + 60 * scale, y: (size.height - 1400 * scale) / 2 + 60 * scale)
         context.scaleBy(x: scale, y: scale)
@@ -366,21 +395,32 @@ enum DogRenderer {
         var p = pose
         var hop = 0.0, squash = 0.0, breath = 0.0, wob = 0.0, shake = 0.0, jitter = 0.0
         if live {
-            p.yaw += sin(t / 2.3) * 0.035
-            p.pitch += sin(t / 3.1) * 0.025
-            hop = -sin(k * .pi) * 12
-            squash = sin(k * .pi * 2) * 0.012 * (1 - k)
-            breath = sin(t * .pi / 2.4)
+            p.yaw += sin(t / 2.3) * 0.035 * sway
+            p.pitch += sin(t / 3.1) * 0.025 * sway
+            // 動き出しと止まりぎわの速さを0に(カクッとしないように)
+            let bell: Double = sin(k * .pi) * sin(k * .pi)
+            hop = -bell * 12
+            squash = bell * sin(k * .pi * 2) * 0.012
+            breath = sin(t * .pi / 2.4) * sway
             wob = sin(t / 0.42)
             shake = sin(t / 0.055) * 3
             let amount = DogSpec.decos.reduce(0.0) { $0 + $1.shake * p[$1.param] }
-            jitter = sin(t / 0.032) * amount
+            jitter = sin(t / 0.032) * amount * sway
         }
         context.translateBy(x: 640 + jitter, y: 1200)
         context.scaleBy(x: 1 - breath * 0.008 + squash, y: 1 + breath * 0.014 - squash)
         context.translateBy(x: -640, y: -1200)
 
         let heart = p["heart"]
+
+        // 足もとの、ふんわりした影(床に立っているように)
+        if furDark != nil {
+            var shadow = context
+            shadow.translateBy(x: 640, y: 1228)
+            shadow.scaleBy(x: 1, y: 0.13)
+            shadow.fill(Path(ellipseIn: CGRect(x: -430, y: -430, width: 860, height: 860)),
+                        with: .radialGradient(Gradient(colors: [.black.opacity(0.22), .black.opacity(0)]), center: .zero, startRadius: 0, endRadius: 430))
+        }
 
         // 耳(体の後ろ。立ち耳に変形し、玉といっしょに回る)
         var earCtx = context
@@ -389,16 +429,18 @@ enum DogRenderer {
         earCtx.rotate(by: .degrees(p.roll))
         earCtx.translateBy(x: -cx, y: -cy)
         let up = p["earUp"]
-        for (down, upShape) in [(DogSpec.earDownL, DogSpec.earUpL), (DogSpec.earDownR, DogSpec.earUpR)] {
-            earCtx.stroke(polyline(smooth(mix(down, upShape, up), 30)), with: .color(fur),
+        var earL = mix(DogSpec.earDownL, DogSpec.earUpL, up), earR = mix(DogSpec.earDownR, DogSpec.earUpR, up)
+        for (name, l, r) in DogSpec.earShapes {
+            earL = mix(earL, l, p[name])
+            earR = mix(earR, r, p[name])
+        }
+        for ear in [earL, earR] {
+            earCtx.stroke(polyline(smooth(ear, 30)), with: .color(furEar ?? fur),
                           style: StrokeStyle(lineWidth: 26, lineCap: .round, lineJoin: .round))
         }
 
         // ふわふわの体(もぐもぐでほっぺがふくらむ)と、ハートの体
-        var body = Path()
-        for (c, r) in bumps {
-            body.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-        }
+        var body = polyline(DogSpec.body, closed: true)
         let cheek = 200 * p["munch"]
         if cheek > 1 {
             body.addEllipse(in: CGRect(x: 190 - cheek, y: 840 - cheek, width: cheek * 2, height: cheek * 2))
@@ -406,7 +448,25 @@ enum DogRenderer {
         }
         var bodyCtx = context
         bodyCtx.opacity = 1 - heart
-        bodyCtx.fill(body, with: .color(fur))
+        if let furLight, let furDark {
+            // 左上から光が当たる玉のように、明るいところから暗いところへ
+            bodyCtx.fill(body, with: .radialGradient(Gradient(stops: [.init(color: furLight, location: 0), .init(color: fur, location: 0.45), .init(color: furDark, location: 1)]),
+                                                     center: CGPoint(x: 470, y: 420), startRadius: 0, endRadius: 920))
+            // つや(ぼんやりした光)
+            var gloss = bodyCtx
+            gloss.clip(to: body)
+            gloss.translateBy(x: 450, y: 390)
+            gloss.scaleBy(x: 1.35, y: 1)
+            gloss.fill(Path(ellipseIn: CGRect(x: -170, y: -170, width: 340, height: 340)),
+                       with: .radialGradient(Gradient(colors: [.white.opacity(0.30), .white.opacity(0)]), center: .zero, startRadius: 0, endRadius: 170))
+            // 下のふちを少し暗く(丸みが出るように)
+            var rim = bodyCtx
+            rim.clip(to: body)
+            rim.fill(Path(CGRect(x: 0, y: 700, width: 1300, height: 600)),
+                     with: .linearGradient(Gradient(colors: [.black.opacity(0), .black.opacity(0.10)]), startPoint: CGPoint(x: 0, y: 820), endPoint: CGPoint(x: 0, y: 1215)))
+        } else {
+            bodyCtx.fill(body, with: .color(fur))
+        }
         if heart > 0.01 {
             var heartCtx = context
             heartCtx.opacity = heart
@@ -421,9 +481,11 @@ enum DogRenderer {
             guard visible > 0.01, let result = ballPath(pts, v, closed: closed) else { return }
             let (shape, zmin) = result
             var c = context
-            c.opacity = min(1, visible) * faceAlpha * max(0, min(1, (zmin - 0.04) / 0.2))   // 玉の端ではふわっと消える
+            c.opacity = min(1, visible) * max(0, min(1, (zmin - 0.04) / 0.2))   // 玉の端ではふわっと消える
+            // 玉のふちへ回るほど、線も細く(奥へ回りこんで見えるように)
+            let thin: Double = 0.6 + 0.4 * max(0, min(1, zmin / 0.7))
             if let fill { c.fill(shape, with: .color(fill)) }
-            if let stroke, width > 0 { c.stroke(shape, with: .color(stroke), style: strokeStyle(width)) }
+            if let stroke, width > 0 { c.stroke(shape, with: .color(stroke), style: strokeStyle(width * thin)) }
         }
         func decos(onFace: Bool, under: Bool) {
             for d in DogSpec.decos where d.onFace == onFace && d.under == under {
@@ -468,9 +530,9 @@ enum DogRenderer {
         ml = shifted(ml, dx: p["mouthX"])
         mr = shifted(mr, dx: p["mouthX"])
 
-        faceLayer(drool(max(0.3, p["drool"]) * (1 + 0.05 * wob)), p["drool"], width: 14, fill: water, stroke: ink, closed: true)
-        faceLayer(smooth(el, 12), eyeVisible, width: 22, stroke: ink)
-        faceLayer(smooth(er, 12), eyeVisible, width: 22, stroke: ink)
+        if p["drool"] > 0.01 { faceLayer(drool(max(0.3, p["drool"]) * (1 + 0.05 * wob)), p["drool"], width: 14, fill: water, stroke: ink, closed: true) }
+        faceLayer(smooth(el, 12), eyeVisible, width: 22 + 10 * p["even"], stroke: ink)
+        faceLayer(smooth(er, 12), eyeVisible, width: 22 + 10 * p["even"], stroke: ink)
         faceLayer(shifted(tearFill, dy: wob * 3), p["tear"], width: 0, fill: water, closed: true)
         faceLayer(shifted(tearLine, dy: wob * 3), p["tear"], width: 18, stroke: ink)
         for b in brows { faceLayer(b, p["brow"], width: 18, stroke: ink) }

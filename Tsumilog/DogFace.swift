@@ -39,7 +39,9 @@ struct DogPose: Equatable {
     /// 正面から見た鼻の位置(fx, fy)を、玉の回転角に直して作る
     static func from(_ v: [String: Double]) -> DogPose {
         let r = DogRenderer.radius
-        let fx = v["fx"] ?? 2, fy = v["fy"] ?? 230
+        // 顔を玉のふちに寄せすぎると、つぶれて小さく見える。どの表情でも顔の大きさがそろうよう、正面寄りにする
+        let near = 0.45
+        let fx = (v["fx"] ?? 2) * near, fy = (v["fy"] ?? 230) * near
         let pitch = asin(max(-0.95, min(0.95, fy / r)))
         let yaw = asin(max(-0.95, min(0.95, fx / (r * cos(pitch)))))
         var rest = v
@@ -119,14 +121,14 @@ struct DogFace: View {
     @State private var appeared = false
     @State private var visible = true
 
-    private static let duration = 1.5
+    private static let duration = 1.8
     private var target: DogExpression { expression ?? mood.dogExpression }
 
     var body: some View {
         Group {
             if (animated || transitioning) && visible && !reduceMotion && scenePhase == .active {
-                // 表情が変わるあいだはなめらかに、ふだんの呼吸は軽く
-                TimelineView(.animation(minimumInterval: transitioning ? 1.0 / 60 : 1.0 / 30)) { context in
+                // いつも毎秒60コマで、なめらかに
+                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
                     let live = livePose(at: context.date)
                     canvas(pose: live.pose, time: context.date.timeIntervalSinceReferenceDate, progress: live.progress,
                            sway: animated ? 1 : sin(.pi * live.progress), live: true)
@@ -135,25 +137,9 @@ struct DogFace: View {
                 canvas(pose: target.pose, time: 0, progress: 1, sway: 0, live: false)
             }
         }
-        .scaleEffect(appeared || reduceMotion || !intro ? 1 : 0.82)
+        // 出てくるときに大きさを変えたり、急に横を向いたりしない(大きさがばらばらに見えるため)
         .onDisappear { visible = false }
-        .onAppear {
-            visible = true
-            guard intro, !reduceMotion, !appeared else { return }
-            // 表示したとき: 少し小さいところから、ぽよんと出てきて、横を見てから今の顔へ
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.55)) { appeared = true }
-            var start = target.pose
-            start.yaw += 0.35
-            start.pitch -= 0.12
-            fromPose = start
-            toExpression = target
-            changedAt = Date()
-            transitioning = true
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.1) * 1_000_000_000))
-                if Date().timeIntervalSince(changedAt) >= Self.duration { transitioning = false }
-            }
-        }
+        .onAppear { visible = true }
         .onChange(of: look) { old, _ in
             let rest = lookOffset(old, at: Date())
             lookYaw = rest.yaw
@@ -194,8 +180,8 @@ struct DogFace: View {
         guard t < Self.lookTime else { return (0, 0) }
         let rise = Self.smoother(t / 0.6)
         let fall = 1 - Self.smoother((t - 1.6) / (Self.lookTime - 1.6))
-        let yaw: Double = lookYaw + (look.x * 0.6 - lookYaw) * rise
-        let pitch: Double = lookPitch + (look.y * 0.4 - lookPitch) * rise
+        let yaw: Double = lookYaw + (look.x * 0.4 - lookYaw) * rise
+        let pitch: Double = lookPitch + (look.y * 0.25 - lookPitch) * rise
         return (yaw * fall, pitch * fall)
     }
     static let lookTime = 2.9
@@ -207,8 +193,8 @@ struct DogFace: View {
         var pose = from.mixed(to: to, move: Self.smoother(k), shape: Self.smoother(k))
         // 玉がころんと回るように、途中で少し横・上を向いてから戻る
         let arc = sin(.pi * Self.smoother(k))
-        pose.yaw += 0.22 * arc
-        pose.pitch -= 0.08 * arc
+        pose.yaw += 0.10 * arc
+        pose.pitch -= 0.04 * arc
         return (pose, k)
     }
 
@@ -229,11 +215,25 @@ struct DogFace: View {
         return red * 0.2126 + green * 0.7152 + blue * 0.0722 < 0.38 ? .white : .black
     }
 
+    /// 毛の色を、白か黒に少し寄せた色(立体感の光と影)
+    private func shade(_ amount: Double, toward white: Bool) -> Color {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        #if os(macOS)
+        guard let color = NSColor(tint).usingColorSpace(.sRGB) else { return tint }
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        #else
+        guard UIColor(tint).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return tint }
+        #endif
+        let target: CGFloat = white ? 1 : 0, k = CGFloat(amount)
+        return Color(red: red + (target - red) * k, green: green + (target - green) * k, blue: blue + (target - blue) * k, opacity: alpha)
+    }
+
     private func canvas(pose: DogPose, time: Double, progress: Double, sway: Double, live: Bool) -> some View {
         let fur = tint, ink = ink
+        let light = shade(0.38, toward: true), dark = shade(0.28, toward: false), ear = shade(0.14, toward: false)
         return Canvas { context, size in
             DogRenderer.draw(in: &context, size: size, pose: pose, time: time, progress: progress,
-                             sway: sway, live: live, fur: fur, ink: ink)
+                             sway: sway, live: live, fur: fur, ink: ink, furLight: light, furDark: dark, furEar: ear)
         }
     }
 }
@@ -385,7 +385,8 @@ enum DogRenderer {
     }
 
     static func draw(in context: inout GraphicsContext, size: CGSize, pose: DogPose, time t: Double,
-                     progress k: Double, sway: Double, live: Bool, fur: Color, ink: Color) {
+                     progress k: Double, sway: Double, live: Bool, fur: Color, ink: Color,
+                     furLight: Color? = nil, furDark: Color? = nil, furEar: Color? = nil) {
         let scale = min(size.width, size.height) / 1400
         context.translateBy(x: (size.width - 1400 * scale) / 2 + 60 * scale, y: (size.height - 1400 * scale) / 2 + 60 * scale)
         context.scaleBy(x: scale, y: scale)
@@ -412,6 +413,15 @@ enum DogRenderer {
 
         let heart = p["heart"]
 
+        // 足もとの、ふんわりした影(床に立っているように)
+        if furDark != nil {
+            var shadow = context
+            shadow.translateBy(x: 640, y: 1228)
+            shadow.scaleBy(x: 1, y: 0.13)
+            shadow.fill(Path(ellipseIn: CGRect(x: -430, y: -430, width: 860, height: 860)),
+                        with: .radialGradient(Gradient(colors: [.black.opacity(0.22), .black.opacity(0)]), center: .zero, startRadius: 0, endRadius: 430))
+        }
+
         // 耳(体の後ろ。立ち耳に変形し、玉といっしょに回る)
         var earCtx = context
         earCtx.opacity = 1 - heart
@@ -425,7 +435,7 @@ enum DogRenderer {
             earR = mix(earR, r, p[name])
         }
         for ear in [earL, earR] {
-            earCtx.stroke(polyline(smooth(ear, 30)), with: .color(fur),
+            earCtx.stroke(polyline(smooth(ear, 30)), with: .color(furEar ?? fur),
                           style: StrokeStyle(lineWidth: 26, lineCap: .round, lineJoin: .round))
         }
 
@@ -438,7 +448,25 @@ enum DogRenderer {
         }
         var bodyCtx = context
         bodyCtx.opacity = 1 - heart
-        bodyCtx.fill(body, with: .color(fur))
+        if let furLight, let furDark {
+            // 左上から光が当たる玉のように、明るいところから暗いところへ
+            bodyCtx.fill(body, with: .radialGradient(Gradient(stops: [.init(color: furLight, location: 0), .init(color: fur, location: 0.45), .init(color: furDark, location: 1)]),
+                                                     center: CGPoint(x: 470, y: 420), startRadius: 0, endRadius: 920))
+            // つや(ぼんやりした光)
+            var gloss = bodyCtx
+            gloss.clip(to: body)
+            gloss.translateBy(x: 450, y: 390)
+            gloss.scaleBy(x: 1.35, y: 1)
+            gloss.fill(Path(ellipseIn: CGRect(x: -170, y: -170, width: 340, height: 340)),
+                       with: .radialGradient(Gradient(colors: [.white.opacity(0.30), .white.opacity(0)]), center: .zero, startRadius: 0, endRadius: 170))
+            // 下のふちを少し暗く(丸みが出るように)
+            var rim = bodyCtx
+            rim.clip(to: body)
+            rim.fill(Path(CGRect(x: 0, y: 700, width: 1300, height: 600)),
+                     with: .linearGradient(Gradient(colors: [.black.opacity(0), .black.opacity(0.10)]), startPoint: CGPoint(x: 0, y: 820), endPoint: CGPoint(x: 0, y: 1215)))
+        } else {
+            bodyCtx.fill(body, with: .color(fur))
+        }
         if heart > 0.01 {
             var heartCtx = context
             heartCtx.opacity = heart
