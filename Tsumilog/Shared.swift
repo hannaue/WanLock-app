@@ -172,10 +172,10 @@ struct StudyState: Codable {
     }
     mutating func stop(at time: Date) {
         settle(at: time)
-        // 1分未満で止めたときは記録しない(まちがえて押したときに、数秒の記録が残らないように)
+        // 10秒未満で止めたときは記録しない(まちがえて押したときに、数秒の記録が残らないように)
         if let active = session, !records.contains(where: { $0.id == active.id }) {
             let now = min(active.pausedAt ?? time, active.focusEnd)
-            if now.timeIntervalSince(active.start) >= 60 {
+            if now.timeIntervalSince(active.start) >= 10 {
                 records.append(StudyRecord(id: active.id, start: active.start, end: now, subject: active.subject, completed: active.countUp == true))
             }
         }

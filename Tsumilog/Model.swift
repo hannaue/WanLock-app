@@ -95,15 +95,15 @@ import ManagedSettings
             state = try StudyDisk.update {
                 // 目標をまだ自分で決めていなければ、キリのいい1時間に(前の版の100分から)
                 if $0.dailyGoal == 100 && $0.goalWeekday == nil && $0.goalWeekend == nil { $0.dailyGoal = 60 }
-                // まちがえて押したときの、1分未満の記録は消す(前の版で残ったもの)
-                if $0.records.contains(where: { $0.seconds < 60 }) { $0.records.removeAll { $0.seconds < 60 } }
+                // まちがえて押したときの、10秒未満の記録は消す(前の版で残ったもの)
+                if $0.records.contains(where: { $0.seconds < 10 }) { $0.records.removeAll { $0.seconds < 10 } }
                 // 前の版で、時間を数え上げる集中を途中でやめたときに入ってしまった12時間の記録は消す
                 if $0.records.contains(where: { $0.seconds >= 12 * 3600 - 60 }) { $0.records.removeAll { $0.seconds >= 12 * 3600 - 60 } }
                 // 前の版で、途中でやめたのに最後までの時間が入った記録は、次の記録と重なる。重なったぶんを切る
                 let sorted = $0.records.sorted { $0.start < $1.start }
                 var trimmed = sorted
                 for i in trimmed.indices.dropLast() where trimmed[i].end > trimmed[i + 1].start { trimmed[i].end = max(trimmed[i].start, trimmed[i + 1].start) }
-                if trimmed != sorted { $0.records = trimmed.filter { $0.seconds >= 60 } }
+                if trimmed != sorted { $0.records = trimmed.filter { $0.seconds >= 10 } }
                 // 集中中は、いつもすべてのアプリをブロック(使えるアプリは自分で選ぶ)
                 if $0.blockAllDefault != true { $0.restrictions = true; $0.blockAllDefault = true }
                 started = StudyDisk.continueCycle(&$0, at: Date())

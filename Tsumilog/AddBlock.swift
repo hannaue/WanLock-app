@@ -301,7 +301,7 @@ struct ClockIcon: View {
                     Rectangle().fill(Color.wanText).frame(width: s * 0.25, height: s * 0.035).offset(x: s * 0.12)
                     Circle().fill(Color.blue).frame(width: s * 0.1)
                 } else {
-                    Text(timeLabel(Double(minutes * 60))).font(.system(size: s * 0.24, weight: .bold)).foregroundStyle(tint).minimumScaleFactor(0.5).padding(.horizontal, s * 0.12)
+                    Text(timeLabel(Double(minutes * 60))).font(.system(size: s * 0.24, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.3).padding(.horizontal, s * 0.12)
                 }
             }.frame(width: s, height: s)
         }.aspectRatio(1, contentMode: .fit)

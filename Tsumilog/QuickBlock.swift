@@ -123,8 +123,8 @@ struct QuickBlockView: View {
                         FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                             .lookOnTap { model.tapDog() }
                         Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
-                            .font(.system(size: 170, weight: .heavy, design: .monospaced)).kerning(-4)
-                            .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.4)
+                            .font(.system(size: 170, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
                             // 画面の横いっぱいに大きく
                             .frame(maxWidth: .infinity)
                     }
@@ -148,17 +148,17 @@ struct QuickBlockView: View {
             FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                 .lookOnTap { model.tapDog() }
             Text(clockText(display(now: now, phase: phase), hours: false))
-                .font(.system(size: 170, weight: .heavy, design: .monospaced)).kerning(-4)
-                .foregroundStyle(model.paused ? Color.wanMuted : model.timerTint).lineLimit(1).minimumScaleFactor(0.4)
+                .font(.system(size: 170, weight: .heavy, design: .monospaced))
+                .foregroundStyle(model.paused ? Color.wanMuted : model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
                 // 画面の横いっぱいに大きく
                 .frame(maxWidth: .infinity)
             // 今日の目標までの進み具合(集中しているあいだも、1秒ずつ増える)
             HStack(spacing: 6) {
                 Image(systemName: "flame").foregroundStyle(model.timerTint)
                 // 秒まで出して、1秒ごとに増えるのが見えるように
-                Text("今日 " + timeLabel(done)).monospacedDigit()
+                Text("今日 " + liveTimeLabel(done, model)).monospacedDigit()
                 Text("/ 目標 " + timeLabel(goal)).foregroundStyle(Color.wanMuted)
-            }.font(.headline)
+            }.font(.headline).lineLimit(1).minimumScaleFactor(0.5)
             appsRow
             Spacer(minLength: 0)
             controls(phase: phase).padding(.bottom, 110)
@@ -268,8 +268,8 @@ struct TargetCard: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "flame").foregroundStyle(Color.themeAccent)
-                Text(timeLabel(seconds)).font(.title.bold().monospacedDigit()).foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.6)
-                Text("/ " + timeLabel(goal)).font(.headline.monospacedDigit()).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.6)
+                Text(liveTimeLabel(seconds, model)).font(.title.bold().monospacedDigit()).foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.4)
+                Text("/ " + timeLabel(goal)).font(.headline.monospacedDigit()).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.4)
                 Button(action: edit) { Image(systemName: "pencil.line").foregroundStyle(model.timerTint) }.accessibilityLabel("目標を変える")
                 Spacer()
                 Text("\(Int(ratio * 100))").font(.title.bold()) + Text("%").font(.subheadline)
