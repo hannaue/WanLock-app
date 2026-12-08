@@ -268,9 +268,11 @@ struct AllowedAppsSheet: View {
     @EnvironmentObject var model: StudyModel
     @Environment(\.dismiss) var dismiss
     @State private var picker = false
+    /// スタートを押したときに出す: 使えるアプリを確かめてから始める
+    var starting = false
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            Text("集中中に使えるアプリ(ほかはすべてブロック)").font(.title3.bold()).lineLimit(2)
+            Text(starting ? "使えるアプリを選んで始める(ほかはすべてブロック)" : "集中中に使えるアプリ(ほかはすべてブロック)").font(.title3.bold()).lineLimit(2).minimumScaleFactor(0.7)
             Button { Task { await selectApps() } } label: {
                 HStack(spacing: 10) {
                     ForEach(Array(model.state.focusApps.applicationTokens.prefix(4)), id: \.self) { token in Label(token).labelStyle(.iconOnly).frame(width: 30, height: 30) }
@@ -280,9 +282,13 @@ struct AllowedAppsSheet: View {
             }.disabled(model.state.session != nil)
             HStack(spacing: 12) {
                 Button("戻る") { dismiss() }.buttonStyle(.bordered).tint(.wanMuted).frame(maxWidth: .infinity)
-                Button("アプリを選ぶ") { Task { await selectApps() } }.buttonStyle(.borderedProminent).tint(.focusCard).foregroundStyle(Color.wanText).frame(maxWidth: .infinity).disabled(model.state.session != nil)
+                if starting {
+                    Button("この内容で始める") { Task { await begin() } }.buttonStyle(.borderedProminent).tint(Color.themeAccent).frame(maxWidth: .infinity).disabled(model.state.session != nil)
+                } else {
+                    Button("アプリを選ぶ") { Task { await selectApps() } }.buttonStyle(.borderedProminent).tint(.focusCard).foregroundStyle(Color.wanText).frame(maxWidth: .infinity).disabled(model.state.session != nil)
+                }
             }.controlSize(.large)
-        }.padding(28).presentationDetents([.height(310)]).presentationDragIndicator(.visible)
+        }.padding(28).presentationDetents([.height(starting ? 340 : 310)]).presentationDragIndicator(.visible)
             .sheet(isPresented: $picker) {
                 NavigationStack {
                     FamilyActivityPicker(selection: Binding(get: { model.state.focusApps }, set: { value in model.save { $0.focusApps = value }; model.settingsChanged() }))
@@ -299,6 +305,14 @@ struct AllowedAppsSheet: View {
     func selectApps() async {
         if !model.authorized { await model.authorize() }
         if model.authorized { picker = true }
+    }
+    /// タイマー中はすべてのアプリをブロック(選んだアプリだけ使える)してから始める
+    func begin() async {
+        if !model.authorized { await model.authorize() }
+        guard model.authorized else { return }
+        model.save { $0.focusApps.categoryTokens = []; $0.restrictions = true }
+        await model.start()
+        if model.state.session != nil { dismiss() }
     }
 }
 struct SubjectDonut: View {

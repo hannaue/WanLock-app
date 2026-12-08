@@ -75,6 +75,7 @@ struct QuickBlockView: View {
     @State private var noise = false
     @State private var settings = false
     @State private var apps = false
+    @State private var startSheet = false
     @State private var finish = false
     @State private var info = false
     var body: some View {
@@ -111,6 +112,7 @@ struct QuickBlockView: View {
         .sheet(isPresented: $noise) { NoiseSheet() }
         .sheet(isPresented: $settings) { FocusSettingsSheet() }
         .sheet(isPresented: $apps) { AllowedAppsSheet() }
+        .sheet(isPresented: $startSheet) { AllowedAppsSheet(starting: true) }
     }
     /// 始める前: 今日の目標・タグ・ワンちゃん・アプリ・スタート
     func idle(now: Date, done: Double, goal: Double) -> some View {
@@ -134,7 +136,7 @@ struct QuickBlockView: View {
                     }
                 }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 20)
             }
-            Button { Task { await model.start() } } label: {
+            Button { startSheet = true } label: {
                 Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 190, height: 72).liquidGlass(Capsule(), tint: Color.themeAccent)
             }.padding(.bottom, 110)
         }
@@ -231,7 +233,7 @@ struct QuickBlockView: View {
     }
     @ViewBuilder var mainButton: some View {
         if model.state.session == nil {
-            Button { Task { await model.start() } } label: {
+            Button { startSheet = true } label: {
                 Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 170, height: 76).liquidGlass(Capsule(), tint: Color.themeAccent)
             }
         } else if model.lockedOut {
