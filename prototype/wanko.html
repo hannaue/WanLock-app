@@ -80,7 +80,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--fur); outli
   "use strict";
   const SPEC = window.DOG_SPEC;
   const CX = 630, CY = 700, R = 470;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || location.search.includes("still");
   const COLORS = { ink: "#050505", fur: "#03ABFF" };
   const col = c => c == null ? "none" : (COLORS[c] || c);
   const WATER = "#9EF1FF";

@@ -1,0 +1,113 @@
+<meta charset="utf-8">
+<title>場面ごとの表情を選ぶ</title>
+<style>
+:root { --fur:#03ABFF; --ink:#050505; --text:#13293D; --muted:#5B7489; --line:#D9E7F1; --soft:#F1F8FD; --paper:#fff;
+  font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic",system-ui,sans-serif; color-scheme:light; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--text); padding:20px 16px 120px; }
+main { max-width:640px; margin:0 auto; }
+h1 { font-size:1.35rem; margin:0 0 4px; }
+.lead { color:var(--muted); margin:0 0 16px; line-height:1.6; font-size:.92rem; }
+h2 { font-size:1.05rem; margin:22px 0 8px; }
+.row { display:flex; align-items:center; gap:12px; width:100%; text-align:left; font:inherit; color:inherit;
+  background:var(--paper); border:2px solid var(--line); border-radius:14px; padding:6px 10px; margin:0 0 6px; cursor:pointer; }
+.row.changed { border-color:var(--fur); background:var(--soft); }
+.row .name { flex:1; font-weight:700; font-size:.95rem; line-height:1.4; }
+.row .face { width:120px; text-align:center; font-size:.75rem; color:var(--muted); }
+.row .face svg { width:110px; height:110px; display:block; margin:0 auto; }
+.row .was { font-size:.72rem; color:var(--muted); font-weight:500; display:block; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:6px; }
+.grid button { font:inherit; color:inherit; background:var(--paper); border:2px solid var(--line); border-radius:12px; padding:4px 2px 6px; cursor:pointer; font-size:.78rem; font-weight:700; }
+.grid button[aria-pressed="true"] { border-color:var(--fur); background:var(--soft); }
+.grid svg { width:100%; height:auto; display:block; }
+dialog { border:none; border-radius:18px; padding:14px; width:min(620px,94vw); max-height:88vh; }
+dialog h3 { margin:0 0 10px; font-size:1rem; }
+dialog::backdrop { background:rgba(10,30,50,.35); }
+.bar { position:fixed; left:0; right:0; bottom:0; background:var(--paper); border-top:2px solid var(--line); padding:10px 16px; }
+.bar .in { max-width:640px; margin:0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.bar .count { flex:1; color:var(--muted); font-size:.9rem; }
+.bar button { font:inherit; font-weight:700; border-radius:12px; padding:9px 14px; cursor:pointer; border:2px solid var(--line); background:var(--paper); color:var(--text); }
+.bar button.main { background:var(--fur); border-color:var(--fur); color:#fff; }
+#outText { width:100%; font:inherit; font-size:.85rem; border:2px solid var(--line); border-radius:10px; padding:8px; display:none; }
+#loading { color:var(--muted); }
+iframe { position:fixed; left:0; top:0; width:300px; height:400px; border:0; opacity:0; pointer-events:none; z-index:-1; }
+</style>
+<main>
+  <h1>場面ごとの表情を選ぶ</h1>
+  <p class="lead">場面を押すと、表情の絵が並びます。使いたい表情を押してください。変えた場面は青くなります。</p>
+  <p id="loading">表情の絵を用意しています…</p>
+  <div id="list"></div>
+</main>
+<dialog id="dlg"><h3 id="dlgTitle"></h3><div class="grid" id="grid"></div></dialog>
+<div class="bar"><div class="in">
+  <span class="count" id="count">まだ変えていません</span>
+  <button type="button" id="reset">元に戻す</button>
+  <button type="button" class="main" id="done">決定してコピー</button>
+  <textarea id="outText" rows="3" readonly></textarea>
+</div></div>
+<iframe id="src" src="wanko.html?still" aria-hidden="true" tabindex="-1"></iframe>
+<script>
+const scenes = [
+["いつもの表情",null],
+["集中中(残り1分)","キリッ"],["集中中","キリッ"],["集中を最後までやった直後","すやすや"],["休憩中(1つめ)","よだれ"],["休憩中(2つめ・20秒ごとに交互)","もぐもぐ"],["時間帯ブロック中","ぐぬぬ"],["時間帯ブロック中(22時から)","ぐぬぬ!!"],["1日勉強しなかった","うるっ"],["2日勉強しなかった","なみだ"],["3日以上勉強しなかった","号泣"],["夜(22時〜7時)","すねる"],["合計100時間をこえた日","ハート"],["30日続けている","メロメロ"],["7日続けている","キメッ"],["3日続けている","すやすや"],["今日の目標を達成","うれし泣き"],["今日の目標の半分","ふふん"],["今日少しでも勉強した","見上げる"],["なにもしていないとき(ときどき)","右を見る"],["夕方(18時から)","ほっこり"],["それ以外","ふつう"],
+["その場の反応(数秒だけ)",null],
+["アプリを開いた(0〜4時)","ゾーッ"],["アプリを開いた(5〜7時)","ブルブル"],["アプリを開いた(それ以外)","ピクッ"],["ワンちゃんを1回押した","ピクッ"],["ワンちゃんを2〜3回押した","てれてれ"],["ワンちゃんを4回以上押した","むかっ"],["集中をはじめた","キラキラ"],["集中を途中でやめた","すねる"],["一時停止した","ピクッ"],["再開した","キリッ"],["集中の設定を変えた","すねる"],["ロックアウト中に解除しようとした","むかっ"],["解除の時間を選ぶ画面","あせっ"],["ブロックを解除した","すねる"]];
+const faces = {}; let order = [];
+const rows = [];
+const nextFrame = w => new Promise(r => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+document.getElementById("src").addEventListener("load", async () => {
+  const w = document.getElementById("src").contentWindow, d = w.document;
+  const auto = d.getElementById("auto"); if (auto) auto.checked = false;
+  for (const b of d.querySelectorAll("#poses button")) {
+    b.click(); await nextFrame(w); await nextFrame(w);
+    const name = b.firstChild.textContent.trim();
+    faces[name] = d.querySelector("svg.view").outerHTML.replace(/ id="[^"]*"| class="view"| role="img"| aria-label="[^"]*"/g, "").replace(/viewBox="[^"]*"/, 'viewBox="220 280 800 800"');
+    order.push(name);
+  }
+  document.getElementById("loading").remove();
+  build();
+});
+function build() {
+  const list = document.getElementById("list");
+  for (const [name, def] of scenes) {
+    if (def === null) { const h = document.createElement("h2"); h.textContent = name; list.appendChild(h); continue; }
+    const b = document.createElement("button"); b.type = "button"; b.className = "row";
+    const r = { name, def, cur: def, el: b }; rows.push(r);
+    b.addEventListener("click", () => open(r));
+    list.appendChild(b); paint(r);
+  }
+  mark();
+}
+function paint(r) {
+  const ch = r.cur !== r.def;
+  r.el.className = "row" + (ch ? " changed" : "");
+  r.el.innerHTML = `<span class="name">${r.name}${ch ? `<span class="was">前は「${r.def}」</span>` : ""}</span><span class="face">${faces[r.cur] || ""}${r.cur}</span>`;
+}
+let active = null;
+function open(r) {
+  active = r;
+  document.getElementById("dlgTitle").textContent = r.name + " のときの表情";
+  const g = document.getElementById("grid");
+  g.innerHTML = order.map(n => `<button type="button" data-n="${n}" aria-pressed="${n === r.cur}">${faces[n]}${n}</button>`).join("");
+  document.getElementById("dlg").showModal();
+}
+document.getElementById("grid").addEventListener("click", e => {
+  const b = e.target.closest("button[data-n]"); if (!b || !active) return;
+  active.cur = b.dataset.n; paint(active); mark(); document.getElementById("dlg").close();
+});
+document.getElementById("dlg").addEventListener("click", e => { if (e.target.id === "dlg") e.target.close(); });
+function mark() {
+  const n = rows.filter(r => r.cur !== r.def).length;
+  document.getElementById("count").textContent = n ? `${n}か所 変えました` : "まだ変えていません";
+}
+document.getElementById("reset").addEventListener("click", () => { rows.forEach(r => { r.cur = r.def; paint(r); }); mark(); document.getElementById("outText").style.display = "none"; });
+document.getElementById("done").addEventListener("click", async () => {
+  const ch = rows.filter(r => r.cur !== r.def);
+  const t = document.getElementById("outText");
+  t.style.display = "block";
+  if (!ch.length) { t.value = "どれか1つ変えてから押してください"; return; }
+  t.value = "表情をこう変えて: " + ch.map(r => `${r.name} → ${r.cur}`).join(" / ");
+  try { await navigator.clipboard.writeText(t.value); document.getElementById("count").textContent = "コピーしました。チャットに貼りつけて送ってください"; }
+  catch { t.select(); document.getElementById("count").textContent = "下の文をコピーして、チャットに貼りつけて送ってください"; }
+});
+</script>

@@ -9,13 +9,13 @@ extension StudyState {
 
         // 集中中: 残り1分は あせっ、それ以外は キリッ
         if phase == "focus" {
-            if let session, session.focusEnd.timeIntervalSince(now) <= 60 { return .sweat }
+            if let session, session.focusEnd.timeIntervalSince(now) <= 60 { return .focus }
             return .focus
         }
         // 集中を最後まで続けた直後は にんまり
         var completedEnd = lastCompletedFocusEnd
         if let session, now >= session.focusEnd { completedEnd = max(completedEnd ?? session.focusEnd, session.focusEnd) }
-        if let end = completedEnd, now >= end, now.timeIntervalSince(end) < MascotIconMood.proudAfterFocus { return .smug }
+        if let end = completedEnd, now >= end, now.timeIntervalSince(end) < MascotIconMood.proudAfterFocus { return .sleepy }
         // 休憩中: よだれ と もぐもぐ を20秒ごとに交互に
         if phase == "rest" { return Int(now.timeIntervalSince1970 / 20) % 2 == 0 ? .drool : .munch }
         // 時間帯ブロックの時間中: ぐぬぬ(22時からは ぐぬぬ!!)
@@ -31,7 +31,7 @@ extension StudyState {
             if gap == 2 { return .tearSmall }
         }
         // 夜は すやすや
-        if hour >= 22 || hour < 7 { return .sleepy }
+        if hour >= 22 || hour < 7 { return .sulk }
         // 勉強の合計が100時間をこえた日は ハート
         let total = records.reduce(0) { $0 + $1.seconds }
         if total >= 100 * 3600, total - today < 100 * 3600 { return .heart }
@@ -39,7 +39,7 @@ extension StudyState {
         let streak = studyStreak(at: now, calendar: calendar)
         if streak >= 30 { return .love }
         if streak >= 7 { return .cool }
-        if streak >= MascotIconMood.proudStreakDays { return .smug }
+        if streak >= MascotIconMood.proudStreakDays { return .sleepy }
         // 今日の目標: 達成 うれし泣き / 半分 ふふん / 少しでも 見上げる
         let goal = Double(goalMinutes(on: now, calendar: calendar)) * 60
         if goal > 0, today >= goal { return .joy }
@@ -71,9 +71,9 @@ extension StudyModel {
         let now = Date()
         dogTaps = dogTaps.filter { now.timeIntervalSince($0) < 3 } + [now]
         // 1回 てれてれ / 2〜3回 べー / 4回以上 むかっ
-        react(dogTaps.count >= 4 ? .anger : dogTaps.count >= 2 ? .tongue : .shy, seconds: 2.5)
+        react(dogTaps.count >= 4 ? .anger : dogTaps.count >= 2 ? .shy : .notice, seconds: 2.5)
     }
 
     /// 集中の設定を変えたとき: まゆ上げ
-    func settingsChanged() { react(.browRaise, seconds: 2.5) }
+    func settingsChanged() { react(.sulk, seconds: 2.5) }
 }
