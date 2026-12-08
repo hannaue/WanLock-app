@@ -30,13 +30,22 @@ dialog::backdrop { background:rgba(10,30,50,.35); }
 .bar button.main { background:var(--fur); border-color:var(--fur); color:#fff; }
 #outText { width:100%; font:inherit; font-size:.85rem; border:2px solid var(--line); border-radius:10px; padding:8px; display:none; }
 #loading { color:var(--muted); }
+.names { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+.names label { border:2px solid var(--line); border-radius:12px; padding:4px 6px 8px; display:block; }
+.names label.changed { border-color:var(--fur); background:var(--soft); }
+.names svg { width:100%; height:auto; display:block; }
+.names input { width:100%; font:inherit; font-weight:700; font-size:.95rem; border:2px solid var(--line); border-radius:8px; padding:5px 6px; text-align:center; }
+.names small { display:block; text-align:center; color:var(--muted); font-size:.72rem; min-height:1.2em; margin-top:3px; }
 iframe { position:fixed; left:0; top:0; width:300px; height:400px; border:0; opacity:0; pointer-events:none; z-index:-1; }
 </style>
 <main>
   <h1>場面ごとの表情を選ぶ</h1>
-  <p class="lead">場面を押すと、表情の絵が並びます。使いたい表情を押してください。変えた場面は青くなります。</p>
+  <p class="lead">場面を押すと、表情の絵が並びます。使いたい表情を押してください。変えた場面は青くなります。いちばん下で、表情の名前も変えられます。</p>
   <p id="loading">表情の絵を用意しています…</p>
   <div id="list"></div>
+  <h2 id="namesHead" hidden>表情の名前を変える</h2>
+  <p class="lead" id="namesLead" hidden>名前を書きかえると、上の一覧の名前も変わります。</p>
+  <div class="names" id="names"></div>
 </main>
 <dialog id="dlg"><h3 id="dlgTitle"></h3><div class="grid" id="grid"></div></dialog>
 <div class="bar"><div class="in">
@@ -49,10 +58,10 @@ iframe { position:fixed; left:0; top:0; width:300px; height:400px; border:0; opa
 <script>
 const scenes = [
 ["いつもの表情",null],
-["集中中(残り1分)","キリッ"],["集中中","キリッ"],["集中を最後までやった直後","すやすや"],["休憩中(1つめ)","よだれ"],["休憩中(2つめ・20秒ごとに交互)","もぐもぐ"],["時間帯ブロック中","ぐぬぬ"],["時間帯ブロック中(22時から)","ぐぬぬ!!"],["1日勉強しなかった","うるっ"],["2日勉強しなかった","なみだ"],["3日以上勉強しなかった","号泣"],["夜(22時〜7時)","すねる"],["合計100時間をこえた日","ハート"],["30日続けている","メロメロ"],["7日続けている","キメッ"],["3日続けている","すやすや"],["今日の目標を達成","うれし泣き"],["今日の目標の半分","ふふん"],["今日少しでも勉強した","見上げる"],["なにもしていないとき(ときどき)","右を見る"],["夕方(18時から)","ほっこり"],["それ以外","ふつう"],
+["集中中(残り1分)","focus"],["集中中","focus"],["集中を最後までやった直後","sleepy"],["休憩中(1つめ)","drool"],["休憩中(2つめ・20秒ごとに交互)","munch"],["時間帯ブロック中","strain"],["時間帯ブロック中(22時から)","strainHard"],["1日勉強しなかった","tearSmall"],["2日勉強しなかった","tear"],["3日以上勉強しなかった","sob"],["夜(22時〜7時)","sulk"],["合計100時間をこえた日","heart"],["30日続けている","love"],["7日続けている","cool"],["3日続けている","sleepy"],["今日の目標を達成","joy"],["今日の目標の半分","smirk"],["今日少しでも勉強した","lookUp"],["なにもしていないとき(ときどき)","lookRight"],["夕方(18時から)","calm"],["それ以外","normal"],
 ["その場の反応(数秒だけ)",null],
-["アプリを開いた(0〜4時)","ゾーッ"],["アプリを開いた(5〜7時)","ブルブル"],["アプリを開いた(それ以外)","ピクッ"],["ワンちゃんを1回押した","ピクッ"],["ワンちゃんを2〜3回押した","てれてれ"],["ワンちゃんを4回以上押した","むかっ"],["集中をはじめた","キラキラ"],["集中を途中でやめた","すねる"],["一時停止した","ピクッ"],["再開した","キリッ"],["集中の設定を変えた","すねる"],["ロックアウト中に解除しようとした","むかっ"],["解除の時間を選ぶ画面","あせっ"],["ブロックを解除した","すねる"]];
-const faces = {}; let order = [];
+["アプリを開いた(0〜4時)","gloom"],["アプリを開いた(5〜7時)","shiver"],["アプリを開いた(それ以外)","notice"],["ワンちゃんを1回押した","notice"],["ワンちゃんを2〜3回押した","shy"],["ワンちゃんを4回以上押した","anger"],["集中をはじめた","sparkle"],["集中を途中でやめた","sulk"],["一時停止した","notice"],["再開した","focus"],["集中の設定を変えた","sulk"],["ロックアウト中に解除しようとした","anger"],["解除の時間を選ぶ画面","sweat"],["ブロックを解除した","sulk"]];
+const faces = {}, base = {}; let order = [];
 const rows = [];
 const nextFrame = w => new Promise(r => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
 document.getElementById("src").addEventListener("load", async () => {
@@ -60,7 +69,7 @@ document.getElementById("src").addEventListener("load", async () => {
   const auto = d.getElementById("auto"); if (auto) auto.checked = false;
   for (const b of d.querySelectorAll("#poses button")) {
     b.click(); await nextFrame(w); await nextFrame(w);
-    const name = b.firstChild.textContent.trim();
+    const name = b.id.slice(2); base[name] = b.firstChild.textContent.trim();
     faces[name] = d.querySelector("svg.view").outerHTML.replace(/ id="[^"]*"| class="view"| role="img"| aria-label="[^"]*"/g, "").replace(/viewBox="[^"]*"/, 'viewBox="220 280 800 800"');
     order.push(name);
   }
@@ -76,19 +85,38 @@ function build() {
     b.addEventListener("click", () => open(r));
     list.appendChild(b); paint(r);
   }
+  document.getElementById("namesHead").hidden = false;
+  document.getElementById("namesLead").hidden = false;
+  const box = document.getElementById("names");
+  for (const n of order) {
+    const l = document.createElement("label");
+    l.innerHTML = `${faces[n]}<input type="text" value="${base[n]}" aria-label="${base[n]} の名前"><small></small>`;
+    const inp = l.querySelector("input"), sm = l.querySelector("small");
+    inp.addEventListener("input", () => {
+      const v = inp.value.trim();
+      if (v && v !== base[n]) label[n] = v; else delete label[n];
+      l.classList.toggle("changed", !!label[n]);
+      sm.textContent = label[n] ? `前は「${base[n]}」` : "";
+      rows.forEach(paint); mark();
+    });
+    box.appendChild(l);
+  }
   mark();
 }
+const label = {};
+const disp = n => label[n] || base[n];
+const dispOut = n => { const v = disp(n); return order.filter(m => disp(m) === v).length > 1 ? `${v}(${n})` : v; };
 function paint(r) {
   const ch = r.cur !== r.def;
   r.el.className = "row" + (ch ? " changed" : "");
-  r.el.innerHTML = `<span class="name">${r.name}${ch ? `<span class="was">前は「${r.def}」</span>` : ""}</span><span class="face">${faces[r.cur] || ""}${r.cur}</span>`;
+  r.el.innerHTML = `<span class="name">${r.name}${ch ? `<span class="was">前は「${disp(r.def)}」</span>` : ""}</span><span class="face">${faces[r.cur] || ""}${disp(r.cur)}</span>`;
 }
 let active = null;
 function open(r) {
   active = r;
   document.getElementById("dlgTitle").textContent = r.name + " のときの表情";
   const g = document.getElementById("grid");
-  g.innerHTML = order.map(n => `<button type="button" data-n="${n}" aria-pressed="${n === r.cur}">${faces[n]}${n}</button>`).join("");
+  g.innerHTML = order.map(n => `<button type="button" data-n="${n}" aria-pressed="${n === r.cur}">${faces[n]}${disp(n)}</button>`).join("");
   document.getElementById("dlg").showModal();
 }
 document.getElementById("grid").addEventListener("click", e => {
@@ -97,16 +125,24 @@ document.getElementById("grid").addEventListener("click", e => {
 });
 document.getElementById("dlg").addEventListener("click", e => { if (e.target.id === "dlg") e.target.close(); });
 function mark() {
-  const n = rows.filter(r => r.cur !== r.def).length;
+  const n = rows.filter(r => r.cur !== r.def).length + Object.keys(label).length;
   document.getElementById("count").textContent = n ? `${n}か所 変えました` : "まだ変えていません";
 }
-document.getElementById("reset").addEventListener("click", () => { rows.forEach(r => { r.cur = r.def; paint(r); }); mark(); document.getElementById("outText").style.display = "none"; });
+document.getElementById("reset").addEventListener("click", () => {
+  rows.forEach(r => { r.cur = r.def; });
+  for (const k in label) delete label[k];
+  document.querySelectorAll("#names label").forEach((l, i) => { l.querySelector("input").value = base[order[i]]; l.classList.remove("changed"); l.querySelector("small").textContent = ""; });
+  rows.forEach(paint); mark(); document.getElementById("outText").style.display = "none";
+});
 document.getElementById("done").addEventListener("click", async () => {
-  const ch = rows.filter(r => r.cur !== r.def);
+  const ch = rows.filter(r => r.cur !== r.def), names = Object.entries(label);
   const t = document.getElementById("outText");
   t.style.display = "block";
-  if (!ch.length) { t.value = "どれか1つ変えてから押してください"; return; }
-  t.value = "表情をこう変えて: " + ch.map(r => `${r.name} → ${r.cur}`).join(" / ");
+  if (!ch.length && !names.length) { t.value = "どれか1つ変えてから押してください"; return; }
+  const parts = [];
+  if (ch.length) parts.push("表情をこう変えて: " + ch.map(r => `${r.name} → ${dispOut(r.cur)}`).join(" / "));
+  if (names.length) parts.push("表情の名前をこう変えて: " + names.map(([a, b]) => `${base[a]}(${a}) → ${b}`).join(" / "));
+  t.value = parts.join("\n");
   try { await navigator.clipboard.writeText(t.value); document.getElementById("count").textContent = "コピーしました。チャットに貼りつけて送ってください"; }
   catch { t.select(); document.getElementById("count").textContent = "下の文をコピーして、チャットに貼りつけて送ってください"; }
 });

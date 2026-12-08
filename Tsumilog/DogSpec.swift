@@ -14,10 +14,10 @@ enum DogExpression: String, CaseIterable, Equatable {
     case lookRight  // 右を見る
     case sulk  // すねる
     case tear  // なみだ(2日あいたとき)
-    case sleepy  // すやすや(夜)
-    case smug  // にんまり(続けているとき)
-    case browRaise  // まゆ上げ
-    case gloom  // ゾーッ
+    case sleepy  // にんまり(夜)
+    case smug  // ふつう(続けているとき)
+    case browRaise  // 困り顔
+    case gloom  // あせあせ
     case tearSmall  // うるっ
     case shy  // てれてれ
     case notice  // ピクッ
@@ -33,7 +33,7 @@ enum DogExpression: String, CaseIterable, Equatable {
     case joy  // うれし泣き
     case love  // メロメロ
     case shiver  // ブルブル
-    case calm  // ほっこり(夕方)
+    case calm  // ふつう(夕方)
     case tongue  // べー(2〜3回タップ)
 
     var label: String {
@@ -47,10 +47,10 @@ enum DogExpression: String, CaseIterable, Equatable {
         case .lookRight: return "右を見る"
         case .sulk: return "すねる"
         case .tear: return "なみだ"
-        case .sleepy: return "すやすや"
-        case .smug: return "にんまり"
-        case .browRaise: return "まゆ上げ"
-        case .gloom: return "ゾーッ"
+        case .sleepy: return "にんまり"
+        case .smug: return "ふつう"
+        case .browRaise: return "困り顔"
+        case .gloom: return "あせあせ"
         case .tearSmall: return "うるっ"
         case .shy: return "てれてれ"
         case .notice: return "ピクッ"
@@ -66,7 +66,7 @@ enum DogExpression: String, CaseIterable, Equatable {
         case .joy: return "うれし泣き"
         case .love: return "メロメロ"
         case .shiver: return "ブルブル"
-        case .calm: return "ほっこり"
+        case .calm: return "ふつう"
         case .tongue: return "べー"
         }
     }

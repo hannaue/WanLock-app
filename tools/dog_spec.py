@@ -324,10 +324,10 @@ POSES = [
     ("lookRight", "右を見る", "", {"fx": 330, "fy": -10, "rot": 90, "roll": 65}),
     ("sulk", "すねる", "", {"fx": -300, "fy": 5, "rot": -90, "roll": -60, "sulk": 1}),
     ("tear", "なみだ", "2日あいたとき", {"fx": 127, "fy": 130, "rot": 8, "roll": 30, "tear": 1}),
-    ("sleepy", "すやすや", "夜", {"fx": 2, "fy": 250, "eyeSleep": 1}),
-    ("smug", "にんまり", "続けているとき", {"fx": 2, "fy": 230}),
-    ("browRaise", "まゆ上げ", "", {"fx": -4, "fy": 220, "browRaise": 1, "muzzle": 1, "earDroop": 1}),
-    ("gloom", "ゾーッ", "", {"fx": -4, "fy": 25, "gloom": 1, "sweatDrops": 1, "earWide": 1}),
+    ("sleepy", "にんまり", "夜", {"fx": 2, "fy": 250, "eyeSleep": 1}),
+    ("smug", "ふつう", "続けているとき", {"fx": 2, "fy": 230}),
+    ("browRaise", "困り顔", "", {"fx": -4, "fy": 220, "browRaise": 1, "muzzle": 1, "earDroop": 1}),
+    ("gloom", "あせあせ", "", {"fx": -4, "fy": 25, "gloom": 1, "sweatDrops": 1, "earWide": 1}),
     ("tearSmall", "うるっ", "", {"fx": 25, "fy": -54, "tearSmall": 1}),
     ("shy", "てれてれ", "", {"fx": 36, "fy": -54, "blush": 1, "wiggle": 1, "earTall": 1}),
     ("notice", "ピクッ", "", {"fx": 14, "fy": -73, "notice": 1}),
@@ -343,7 +343,7 @@ POSES = [
     ("joy", "うれし泣き", "", {"fx": 10, "fy": -10, "joyTears": 1}),
     ("love", "メロメロ", "", {"fx": 80, "fy": -82, "heartEyes": 1, "earUp": 1, "mouthX": -20, "noseX": -26}),
     ("shiver", "ブルブル", "", {"fx": 2, "fy": 235, "shiver": 1, "eyeSoft": 1}),
-    ("calm", "ほっこり", "夕方", {"fx": 2, "fy": 235}),
+    ("calm", "ふつう", "夕方", {"fx": 2, "fy": 235}),
     ("tongue", "べー", "2〜3回タップ", {"fx": -36, "fy": 30, "rot": 13, "earTilt": 1, "tongue": 1}),
 ]
 
