@@ -300,6 +300,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--fur); outli
   });
   setInterval(() => { if (autoEl.checked) setPose((idx + 1) % POSES.length); }, 2400);
 
+  // 表情を選ぶページ用: アニメーションを待たずに、その表情をすぐ描く
+  window.drawPoseNow = i => { setPose(i); cur = { ...targets[i] }; from = { ...cur }; draw({ ...cur, hop: 0, squash: 0 }, performance.now()); };
   let lastDraw = 0, settled = null;
   function frame(t) {
     const k = reduce ? 1 : Math.max(0, Math.min(1, (t - startT) / DUR));

@@ -60,22 +60,30 @@ const scenes = [
 ["いつもの表情",null],
 ["集中中(残り1分)","focus"],["集中中","focus"],["集中を最後までやった直後","sleepy"],["休憩中(1つめ)","drool"],["休憩中(2つめ・20秒ごとに交互)","munch"],["時間帯ブロック中","strain"],["時間帯ブロック中(22時から)","strainHard"],["1日勉強しなかった","tearSmall"],["2日勉強しなかった","tear"],["3日以上勉強しなかった","sob"],["夜(22時〜7時)","sulk"],["合計100時間をこえた日","heart"],["30日続けている","love"],["7日続けている","cool"],["3日続けている","sleepy"],["今日の目標を達成","joy"],["今日の目標の半分","smirk"],["今日少しでも勉強した","lookUp"],["なにもしていないとき(ときどき)","lookRight"],["夕方(18時から)","calm"],["それ以外","normal"],
 ["その場の反応(数秒だけ)",null],
-["アプリを開いた(0〜4時)","gloom"],["アプリを開いた(5〜7時)","shiver"],["アプリを開いた(それ以外)","notice"],["ワンちゃんを1回押した","notice"],["ワンちゃんを2〜3回押した","shy"],["ワンちゃんを4回以上押した","anger"],["集中をはじめた","sparkle"],["集中を途中でやめた","sulk"],["一時停止した","notice"],["再開した","focus"],["集中の設定を変えた","sulk"],["ロックアウト中に解除しようとした","anger"],["解除の時間を選ぶ画面","sweat"],["ブロックを解除した","sulk"]];
+["アプリを開いた(0〜4時)","gloom"],["アプリを開いた(5〜7時)","shiver"],["アプリを開いた(それ以外)","notice"],["ワンちゃんを1回押した","notice"],["ワンちゃんを2〜3回押した","shy"],["ワンちゃんを4回以上押した","anger"],["集中をはじめた","sparkle"],["集中を途中でやめた","sulk"],["一時停止した","notice"],["再開した","focus"],["集中の設定を変えた","sulk"],["ロックアウト中に解除しようとした","anger"],["解除の時間を選ぶ画面","sweat"],["ブロックを解除した","sulk"],
+["メーター(今日の目標にどれだけ近いか)",null],
+["まだ0分","strainHard"],["少しだけ(25%まで)","strain"],["25%から","normal"],["半分(50%)から","smirk"],["75%から","sparkle"],["目標を達成","shy"],
+["カレンダーの日の顔(その日の勉強時間)",null],
+["2時間まで","lookUp"],["2時間から","joy"],["6時間から","sparkle"]];
 const faces = {}, base = {}; let order = [];
 const rows = [];
 const nextFrame = w => new Promise(r => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
-document.getElementById("src").addEventListener("load", async () => {
+async function capture() {
   const w = document.getElementById("src").contentWindow, d = w.document;
+  if (order.length || !w.drawPoseNow) return;
   const auto = d.getElementById("auto"); if (auto) auto.checked = false;
   for (const b of d.querySelectorAll("#poses button")) {
-    b.click(); await nextFrame(w); await nextFrame(w);
+    w.drawPoseNow(Number(b.dataset.i));
     const name = b.id.slice(2); base[name] = b.firstChild.textContent.trim();
     faces[name] = d.querySelector("svg.view").outerHTML.replace(/ id="[^"]*"| class="view"| role="img"| aria-label="[^"]*"/g, "").replace(/viewBox="[^"]*"/, 'viewBox="220 280 800 800"');
     order.push(name);
   }
   document.getElementById("loading").remove();
   build();
-});
+}
+const src = document.getElementById("src");
+src.addEventListener("load", capture);
+if (src.contentDocument && src.contentDocument.readyState === "complete") capture();
 function build() {
   const list = document.getElementById("list");
   for (const [name, def] of scenes) {

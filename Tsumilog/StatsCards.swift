@@ -329,7 +329,7 @@ struct FillDog: View {
     }
     var progressFace: DogExpression {
         // 0%はくやしい(ぐぬぬ) → 上がるほど、うれしい顔に
-        ratio >= 1 ? .joy : ratio >= 0.75 ? .sparkle : ratio >= 0.5 ? .smirk : ratio >= 0.25 ? .lookUp : ratio > 0 ? .normal : .strain
+        ratio >= 1 ? .shy : ratio >= 0.75 ? .sparkle : ratio >= 0.5 ? .smirk : ratio >= 0.25 ? .normal : ratio > 0 ? .strain : .strainHard
     }
     var body: some View {
         GeometryReader { geo in
