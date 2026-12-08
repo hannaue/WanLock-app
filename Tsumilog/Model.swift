@@ -120,6 +120,7 @@ import AudioToolbox
             }
             if let started { try? StudyDisk.monitor(started, restMinutes: state.restLength(cycle: started.cycle ?? 1)); Task { await notifications(for: started) } }
             AppIconController.shared.update(state); ThemeColors.save(state.timerColorHex); SocialModel.shared.push(state)
+            CloudBackup.shared.save()
             let phase = state.phase(at: Date())
             if phase != lastPhase {
                 if alert, lastPhase != "idle", !quietPhaseChange { timerAlert() }
@@ -132,7 +133,7 @@ import AudioToolbox
         catch { self.error = "記録を読み込めませんでした。再起動しても続く場合は、記録を消さずにお問い合わせください。" }
     }
     func save(_ change: (inout StudyState) -> Void) {
-        do { state = try StudyDisk.update(change); lastModified = StudyDisk.modified; AppIconController.shared.update(state); ThemeColors.save(state.timerColorHex); SocialModel.shared.push(state) }
+        do { state = try StudyDisk.update(change); lastModified = StudyDisk.modified; AppIconController.shared.update(state); ThemeColors.save(state.timerColorHex); SocialModel.shared.push(state); CloudBackup.shared.save() }
         catch { self.error = "保存できませんでした。空き容量を確認してください。" }
     }
     func authorize() async {

@@ -56,12 +56,23 @@ struct MemoPage: Codable, Identifiable, Equatable {
 @MainActor final class MemoStore: ObservableObject {
     static let shared = MemoStore()
     @Published private(set) var pages: [MemoPage] = []
-    private let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("memos.json")
+    static let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("memos.json")
+    private var url: URL { Self.url }
     init() {
         if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([MemoPage].self, from: data) { pages = saved }
     }
     private func save() {
         if let data = try? JSONEncoder().encode(pages) { try? data.write(to: url, options: .atomic) }
+        CloudBackup.shared.save()
+    }
+    /// iCloud の控えから戻すとき: ここにないメモだけ足す(同じメモは、新しいほうを使う)
+    func merge(_ saved: [MemoPage]) {
+        for page in saved {
+            if let i = pages.firstIndex(where: { $0.id == page.id }) {
+                if page.updated > pages[i].updated { pages[i] = page }
+            } else { pages.append(page) }
+        }
+        save()
     }
     /// 固定したメモが上、そのあとは新しく書いた順
     var sorted: [MemoPage] {
