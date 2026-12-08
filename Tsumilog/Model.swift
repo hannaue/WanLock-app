@@ -3,6 +3,7 @@ import DeviceActivity
 import FamilyControls
 import UserNotifications
 import ManagedSettings
+import AudioToolbox
 
 @MainActor final class StudyModel: ObservableObject {
     @Published var state = StudyState()
@@ -32,10 +33,17 @@ import ManagedSettings
     private var lastModified: Date?
     private var lastSchedules: Set<UUID> = []
     private var lastFace: DogExpression?
+    /// 前に1秒ごとの確認をした時刻(アプリを開いたまま時間が来たかを見分ける)
+    private var lastTickAt = Date.distantPast
+    /// 自分で止めたときは、終わりの音を鳴らさない
+    private var quietPhaseChange = false
     /// 1秒ごと。何か変わったときだけ refresh する(毎秒ファイルを読み書きしてブロックをかけ直すと、とても重いため)
     private func tick() {
         guard UIApplication.shared.applicationState != .background else { return }
         let now = Date()
+        // 直前の1秒にも開いていた = 時間が来た瞬間を見ている
+        let live = now.timeIntervalSince(lastTickAt) < 3
+        lastTickAt = now
         let phase = state.phase(at: now)
         let schedules = Set(state.activeBlockingSchedules(at: now).map(\.id))
         let ended = state.session.map { session in
@@ -45,7 +53,7 @@ import ManagedSettings
         let allowed = AuthorizationCenter.shared.authorizationStatus == .approved
         if phase != lastPhase || ended || reopened || schedules != lastSchedules || allowed != authorized
             || now.timeIntervalSince(lastRefresh) >= 30 || StudyDisk.modified != lastModified {
-            refresh()
+            refresh(alert: live)
         } else if phase == "focus", state.session?.pausedAt == nil {
             objectWillChange.send()
         } else {
@@ -83,7 +91,8 @@ import ManagedSettings
         }
         #endif
     }
-    func refresh() {
+    /// alert: アプリを開いたまま集中や休憩の時間が来たら、音とバイブで知らせる
+    func refresh(alert: Bool = false) {
         defer {
             lastRefresh = Date()
             lastModified = StudyDisk.modified
@@ -113,7 +122,8 @@ import ManagedSettings
             AppIconController.shared.update(state); ThemeColors.save(state.timerColorHex); SocialModel.shared.push(state)
             let phase = state.phase(at: Date())
             if phase != lastPhase {
-                if lastPhase != "idle", state.vibration != false { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                if alert, lastPhase != "idle", !quietPhaseChange { timerAlert() }
+                quietPhaseChange = false
                 lastPhase = phase
                 NoisePlayer.shared.update(noise: state.noise, playing: phase == "focus")
             }
@@ -153,16 +163,33 @@ import ManagedSettings
         let quitEarly = state.phase(at: Date()) == "focus" && state.session?.countUp != true
         let running = state.session
         // 先に記録してから見張りを止める(止めたときに、見張りが「最後まで集中した」と記録しないように)
+        quietPhaseChange = true
         save { $0.stop(at: Date()) }
         if let running { center.stopMonitoring([DeviceActivityName(running.id.uuidString)]) }
         if quitEarly { react(.sulk, seconds: 4) }
         SocialModel.shared.push(state, force: true)   // 集中を途中でやめた: すねる
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-end", "rest-end"])
     }
+    /// 時間が来たときの音とバイブ(アプリを開いているとき)。音はマナーモードでは鳴らない
+    func timerAlert() {
+        if state.sound != false { AudioServicesPlaySystemSound(1005) }
+        if state.vibration != false {
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+        }
+    }
+    private var warnedNotifications = false
     func notifications(for session: StudySession) async {
         let notifications = UNUserNotificationCenter.current()
         do {
-            guard try await notifications.requestAuthorization(options: [.alert, .sound]) else { return }
+            guard try await notifications.requestAuthorization(options: [.alert, .sound]) else {
+                // 通知が許可されていないと、アプリを閉じているときに時間が来ても知らせられない
+                if !warnedNotifications && (state.sound != false || state.vibration != false) {
+                    warnedNotifications = true
+                    error = "アプリを閉じているときにタイマーの終わりを音やバイブで知らせるには、設定アプリの「通知」でWanLockを許可してください。"
+                }
+                return
+            }
             guard session.countUp != true else { return }
             let auto = state.autoRun == true
             for (id, title, body, date) in [("focus-end", "休憩の時間です", "学習時間を記録しました。", session.focusEnd), ("rest-end", "休憩が終わりました", auto ? "次の集中が始まります。" : "次の勉強を始められます。", session.restEnd)] {
