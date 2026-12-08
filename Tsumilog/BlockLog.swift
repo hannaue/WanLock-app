@@ -205,8 +205,12 @@ struct HeatDog: View {
     /// 出てくるときの動き(カレンダーのようにたくさん並ぶときは、重いので動かさない)
     var intro = true
     var body: some View {
-        // 目標の時間を決めるときのワンちゃんと同じ顔(2時間でうれしい、6時間でキラキラ)
-        DogFace(tint: color, expression: hours >= 6 ? .sparkle : hours >= 2 ? .joy : .lookUp, intro: intro)
+        // 目標の時間を決めるときのワンちゃんと同じ顔
+        DogFace(tint: color, expression: Self.face(hours: hours), intro: intro)
+    }
+    /// その日の勉強時間で変わる顔(メーターと同じ6つの顔)
+    static func face(hours: Double) -> DogExpression {
+        hours >= 6 ? .shy : hours >= 4 ? .sparkle : hours >= 2 ? .smirk : hours >= 1 ? .normal : hours > 0 ? .strain : .strainHard
     }
 }
 

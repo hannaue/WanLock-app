@@ -112,6 +112,8 @@ struct DogFace: View {
     @State private var fromPose: DogPose?
     @State private var toExpression: DogExpression?
     @State private var changedAt = Date.distantPast
+    /// いちばん新しく頼まれた表情(少し待ってから切り替える)
+    @State private var wanted: DogExpression?
     /// 押されたときに、前の「見る向き」から続けて動かすためのずれ
     @State private var lookYaw = 0.0
     @State private var lookPitch = 0.0
@@ -157,21 +159,31 @@ struct DogFace: View {
             }
         }
         .onChange(of: target) { old, newValue in
-            let now = Date()
-            // 前の表情から、今の途中の形のまま、なめらかに続ける(ぱっと変わらないように)
             if toExpression == nil { toExpression = old }
-            fromPose = basePose(at: now).pose
-            toExpression = newValue
-            changedAt = now
-            transitioning = true
+            wanted = newValue
+            // 少しだけ待って、そのあいだに何度も変わったら最後の表情だけにする(行ったり来たりでがたつかないように)
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.1) * 1_000_000_000))
-                if Date().timeIntervalSince(changedAt) >= Self.duration { transitioning = false }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard wanted == newValue else { return }
+                begin(newValue)
             }
         }
         .accessibilityHidden(true)
     }
 
+    /// 新しい表情へ、今の途中の形のまま、なめらかに続ける(ぱっと変わらないように)
+    private func begin(_ newValue: DogExpression) {
+        guard toExpression != newValue else { return }
+        let now = Date()
+        fromPose = basePose(at: now).pose
+        toExpression = newValue
+        changedAt = now
+        transitioning = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.1) * 1_000_000_000))
+            if Date().timeIntervalSince(changedAt) >= Self.duration { transitioning = false }
+        }
+    }
     /// 今の表情(切り替えの途中なら、途中の形)
     private func livePose(at date: Date) -> (pose: DogPose, progress: Double) {
         var result = basePose(at: date)
@@ -198,10 +210,10 @@ struct DogFace: View {
         let k = min(1, max(0, date.timeIntervalSince(changedAt) / Self.duration))
         if k >= 1 { return (to, 1) }
         var pose = from.mixed(to: to, move: Self.smoother(k), shape: Self.smoother(k))
-        // 玉がころんと回るように、途中で少し横・上を向いてから戻る
+        // 玉がころんと回るように、途中で少しだけ横・上を向いてから戻る(大きく回すと、顔がゆがんで見える)
         let arc = sin(.pi * Self.smoother(k))
-        pose.yaw += 0.10 * arc
-        pose.pitch -= 0.04 * arc
+        pose.yaw += 0.05 * arc
+        pose.pitch -= 0.02 * arc
         return (pose, k)
     }
 

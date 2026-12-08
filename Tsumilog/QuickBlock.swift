@@ -602,7 +602,7 @@ struct GoalDog: View {
     var minutes: Int
     var body: some View {
         // 大きさは変えず、目標の時間で色が変わる(勉強の量の色と同じ)
-        DogFace(tint: StudyHeat.color(hours: Double(minutes) / 60) ?? Color(UIColor.systemGray4), animated: true, expression: minutes >= 360 ? .sparkle : minutes >= 120 ? .joy : .lookUp)
+        DogFace(tint: StudyHeat.color(hours: Double(minutes) / 60) ?? Color(UIColor.systemGray4), animated: true, expression: HeatDog.face(hours: Double(minutes) / 60))
             .frame(width: 180, height: 180)
             .animation(.easeInOut(duration: 0.3), value: minutes)
     }
