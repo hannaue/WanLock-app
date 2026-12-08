@@ -74,8 +74,7 @@ struct QuickBlockView: View {
     @State private var tags = false
     @State private var noise = false
     @State private var settings = false
-    @State private var apps = false
-    @State private var startSheet = false
+    @State private var appPicker = false
     @State private var finish = false
     @State private var info = false
     var body: some View {
@@ -111,8 +110,18 @@ struct QuickBlockView: View {
         .sheet(isPresented: $tags) { TagPickerView() }
         .sheet(isPresented: $noise) { NoiseSheet() }
         .sheet(isPresented: $settings) { FocusSettingsSheet() }
-        .sheet(isPresented: $apps) { AllowedAppsSheet() }
-        .sheet(isPresented: $startSheet) { AllowedAppsSheet(starting: true) }
+        .sheet(isPresented: $appPicker) {
+            NavigationStack {
+                FamilyActivityPicker(selection: Binding(get: { model.state.focusApps }, set: { value in model.save { $0.focusApps = value }; model.settingsChanged() }))
+                    .greenNavigationTitle("ブロックしないアプリ").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("完了") {
+                        model.save {
+                            if !$0.focusApps.categoryTokens.isEmpty { model.error = "アプリを個別に選んでください。" }
+                            $0.focusApps.categoryTokens = []; $0.restrictions = true
+                        }; appPicker = false
+                    } }
+            }
+        }
     }
     /// 始める前: 今日の目標・タグ・ワンちゃん・アプリ・スタート
     func idle(now: Date, done: Double, goal: Double) -> some View {
@@ -130,13 +139,14 @@ struct QuickBlockView: View {
                             // 画面の横いっぱいに大きく
                             .frame(maxWidth: .infinity)
                     }
-                    Button { apps = true } label: { appsRow }.buttonStyle(.plain)
+                    // 始める前に、ブロックしないアプリを選ぶ(ほかはすべてブロック)
+                    Button { Task { await pickApps() } } label: { appsRow }.buttonStyle(.plain)
                     if !model.authorized {
                         Text("ブロックするには、スクリーンタイムの許可が必要です").font(.caption).foregroundStyle(Color.wanMuted)
                     }
                 }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 20)
             }
-            Button { startSheet = true } label: {
+            Button { Task { await model.start() } } label: {
                 Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 190, height: 72).liquidGlass(Capsule(), tint: Color.themeAccent)
             }.padding(.bottom, 110)
         }
@@ -217,9 +227,18 @@ struct QuickBlockView: View {
         HStack(spacing: 8) {
             Image(systemName: "lock")
             ForEach(Array(model.state.focusApps.applicationTokens.prefix(3)), id: \.self) { token in Label(token).labelStyle(.iconOnly).frame(width: 24, height: 24) }
-            Text(model.state.focusApps.applicationTokens.isEmpty ? "すべてのアプリをブロック" : "すべてブロック・\(model.state.focusApps.applicationTokens.count)個だけ使える")
+            Text(appsText).lineLimit(1).minimumScaleFactor(0.7)
             if model.state.session == nil { Image(systemName: "chevron.right").font(.caption) }
         }.font(.headline).foregroundStyle(Color.wanText).frame(minHeight: 44)
+    }
+    var appsText: String {
+        let count = model.state.focusApps.applicationTokens.count
+        if model.state.session != nil { return count == 0 ? "すべてのアプリをブロック中" : "\(count)個のほかはブロック中" }
+        return count == 0 ? "ブロックしないアプリを選ぶ" : "\(count)個はブロックしない"
+    }
+    func pickApps() async {
+        if !model.authorized { await model.authorize() }
+        if model.authorized { appPicker = true }
     }
     var title: String {
         if model.paused { return "一時停止中" }
@@ -233,7 +252,7 @@ struct QuickBlockView: View {
     }
     @ViewBuilder var mainButton: some View {
         if model.state.session == nil {
-            Button { startSheet = true } label: {
+            Button { Task { await model.start() } } label: {
                 Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 170, height: 76).liquidGlass(Capsule(), tint: Color.themeAccent)
             }
         } else if model.lockedOut {
