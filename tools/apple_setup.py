@@ -143,33 +143,36 @@ def cmd_check(conf: dict) -> None:
         print(f"    - {d['attributes']['name']} ({d['attributes']['status']})")
 
 
-def cmd_cert(conf: dict) -> None:
-    key = SEC / "dev_key.pem"
-    csr = SEC / "dev.csr"
+def cmd_cert(conf: dict, store: bool = False) -> None:
+    """開発用(store=True なら TestFlight / App Store 配布用)の証明書を作る。"""
+    tag, kind, label, secret = ("dist", "DISTRIBUTION", "WanLock Distribution", "DIST") if store \
+        else ("dev", "DEVELOPMENT", "WanLock Development", "DEV")
+    key = SEC / f"{tag}_key.pem"
+    csr = SEC / f"{tag}.csr"
     if not key.exists():
         ssl(["genrsa", "-out", str(key), "2048"])
-    ssl(["req", "-new", "-key", str(key), "-out", str(csr), "-subj", "/CN=WanLock Development/C=US"])
+    ssl(["req", "-new", "-key", str(key), "-out", str(csr), "-subj", f"/CN={label}/C=US"])
     csr_body = "".join(line for line in csr.read_text().splitlines() if "-----" not in line)
 
     result = api(conf, "POST", "/certificates", {
-        "data": {"type": "certificates", "attributes": {"certificateType": "DEVELOPMENT", "csrContent": csr_body}}
+        "data": {"type": "certificates", "attributes": {"certificateType": kind, "csrContent": csr_body}}
     })
     attrs = result["data"]["attributes"]
-    cer = SEC / "dev.cer"
+    cer = SEC / f"{tag}.cer"
     cer.write_bytes(base64.b64decode(attrs["certificateContent"]))
-    pem = SEC / "dev_cert.pem"
+    pem = SEC / f"{tag}_cert.pem"
     ssl(["x509", "-inform", "DER", "-in", str(cer), "-out", str(pem)])
 
     password = secrets.token_urlsafe(24)
-    p12 = SEC / "dev.p12"
+    p12 = SEC / f"{tag}.p12"
     # macOS のキーチェーンが読める古い暗号方式で書き出す
     ssl(["pkcs12", "-export", "-inkey", str(key), "-in", str(pem), "-out", str(p12),
          "-passout", "pass:" + password, "-keypbe", "PBE-SHA1-3DES", "-certpbe", "PBE-SHA1-3DES", "-macalg", "sha1"])
 
-    print(f"開発用の証明書を作りました({attrs.get('name', '')}、期限 {attrs.get('expirationDate', '?')[:10]})。")
+    print(f"{'配布用' if store else '開発用'}の証明書を作りました({attrs.get('name', '')}、期限 {attrs.get('expirationDate', '?')[:10]})。")
     print("GitHub の Secrets に登録する値:")
-    write_secret("DEV_CERT_P12", base64.b64encode(p12.read_bytes()).decode())
-    write_secret("DEV_CERT_PASSWORD", password)
+    write_secret(f"{secret}_CERT_P12", base64.b64encode(p12.read_bytes()).decode())
+    write_secret(f"{secret}_CERT_PASSWORD", password)
 
 
 def cmd_device(conf: dict, name: str, udid: str) -> None:
@@ -237,35 +240,64 @@ def cmd_ids(conf: dict) -> None:
         print(f"OK: {identifier}")
 
 
-def cmd_profiles(conf: dict, install_dir: str | None) -> None:
-    """開発用プロファイルを作り直す(登録済みの iPhone と開発用証明書をすべて含める)。"""
+def store_profile_name(pname: str) -> str:
+    return pname.replace(" Dev ", " Store ")
+
+
+def cmd_profiles(conf: dict, install_dir: str | None, store: bool = False) -> None:
+    """プロファイルを作り直す。
+    開発用: 登録済みの iPhone と開発用証明書をすべて含める。
+    store=True: TestFlight / App Store 用(iPhone の登録はいらない。配布用証明書を使う)。"""
     ids = bundle_ids(conf)
-    certs = [c["id"] for c in api(conf, "GET", "/certificates?limit=200&filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT").get("data", [])]
-    devices = [d["id"] for d in api(conf, "GET", "/devices?limit=200&filter[platform]=IOS&filter[status]=ENABLED").get("data", [])]
+    kinds = "DISTRIBUTION,IOS_DISTRIBUTION" if store else "DEVELOPMENT,IOS_DEVELOPMENT"
+    certs = [c["id"] for c in api(conf, "GET", f"/certificates?limit=200&filter[certificateType]={kinds}").get("data", [])]
+    devices = [] if store else [d["id"] for d in api(conf, "GET", "/devices?limit=200&filter[platform]=IOS&filter[status]=ENABLED").get("data", [])]
     if not certs:
-        sys.exit("開発用の証明書がありません(cert を先に)。")
-    if not devices:
+        sys.exit("配布用の証明書がありません(dist-cert を先に)。" if store else "開発用の証明書がありません(cert を先に)。")
+    if not store and not devices:
         sys.exit("登録された iPhone がありません(device を先に)。")
     old = api(conf, "GET", "/profiles?limit=200&fields[profiles]=name").get("data", [])
     for identifier, _, _, pname in TARGETS:
+        if store:
+            pname = store_profile_name(pname)
         if identifier not in ids:
             sys.exit(f"{identifier} が未登録です(ids を先に)。")
         for p in old:
             if p["attributes"]["name"] == pname:
                 api(conf, "DELETE", f"/profiles/{p['id']}")
         r = api(conf, "POST", "/profiles", {
-            "data": {"type": "profiles", "attributes": {"name": pname, "profileType": "IOS_APP_DEVELOPMENT"},
+            "data": {"type": "profiles", "attributes": {"name": pname, "profileType": "IOS_APP_STORE" if store else "IOS_APP_DEVELOPMENT"},
                      "relationships": {
                          "bundleId": {"data": {"type": "bundleIds", "id": ids[identifier]}},
                          "certificates": {"data": [{"type": "certificates", "id": c} for c in certs]},
-                         "devices": {"data": [{"type": "devices", "id": d} for d in devices]}}}
+                         **({} if store else {"devices": {"data": [{"type": "devices", "id": d} for d in devices]}})}}
         })
         attrs = r["data"]["attributes"]
-        print(f"プロファイル: {pname}(端末 {len(devices)} 台、期限 {attrs.get('expirationDate', '?')[:10]})")
+        print(f"プロファイル: {pname}({'配布用' if store else f'端末 {len(devices)} 台'}、期限 {attrs.get('expirationDate', '?')[:10]})")
         if install_dir:
             for d in install_dir.split(os.pathsep):
                 Path(d).mkdir(parents=True, exist_ok=True)
                 (Path(d) / f"{attrs['uuid']}.mobileprovision").write_bytes(base64.b64decode(attrs["profileContent"]))
+
+
+def cmd_testflight_check(conf: dict) -> None:
+    """TestFlight に送る前に、App Store Connect の準備ができているか確かめる。"""
+    ok = True
+    apps = api(conf, "GET", "/apps?limit=200&fields[apps]=bundleId").get("data", [])
+    if any(a["attributes"]["bundleId"] == TARGETS[0][0] for a in apps):
+        print("OK: App Store Connect にアプリがあります")
+    else:
+        ok = False
+        print("まだ: App Store Connect にアプリがありません(「アプリ」の ＋ で、Bundle ID を com.wanlock.app にして作る)")
+    certs = api(conf, "GET", "/certificates?limit=200&filter[certificateType]=DISTRIBUTION,IOS_DISTRIBUTION").get("data", [])
+    if certs:
+        print("OK: 配布用の証明書があります")
+    else:
+        ok = False
+        print("まだ: 配布用の証明書がありません(python tools/apple_setup.py dist-cert)")
+    print("(スクリーンタイムの配布許可は API では確かめられません。アップルからのメールで確認してください)")
+    if not ok:
+        sys.exit(1)
 
 
 def main() -> None:
@@ -273,6 +305,8 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check")
     sub.add_parser("cert")
+    sub.add_parser("dist-cert", help="TestFlight / App Store 配布用の証明書を作る")
+    sub.add_parser("testflight-check", help="TestFlight に送る準備ができているか確かめる")
     device = sub.add_parser("device")
     device.add_argument("name")
     device.add_argument("udid")
@@ -280,6 +314,7 @@ def main() -> None:
     sub.add_parser("ids")
     prof = sub.add_parser("profiles")
     prof.add_argument("--install", help="プロファイルを書き出すフォルダ(OS のパス区切りで複数可)")
+    prof.add_argument("--store", action="store_true", help="TestFlight / App Store 用のプロファイルを作る")
     args = parser.parse_args()
 
     conf = load_config()
@@ -287,6 +322,10 @@ def main() -> None:
         cmd_check(conf)
     elif args.command == "cert":
         cmd_cert(conf)
+    elif args.command == "dist-cert":
+        cmd_cert(conf, store=True)
+    elif args.command == "testflight-check":
+        cmd_testflight_check(conf)
     elif args.command == "device":
         cmd_device(conf, args.name, args.udid)
     elif args.command == "secrets":
@@ -294,7 +333,7 @@ def main() -> None:
     elif args.command == "ids":
         cmd_ids(conf)
     elif args.command == "profiles":
-        cmd_profiles(conf, args.install)
+        cmd_profiles(conf, args.install, args.store)
 
 
 if __name__ == "__main__":

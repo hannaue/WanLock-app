@@ -1,0 +1,148 @@
+# TestFlight に送るビルドを作って、App Store Connect に送ります。
+# Actions タブの「TestFlight」→「Run workflow」で手動で動かします。
+# 準備は docs/TESTFLIGHT.md を見てください。
+name: TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Mac の種類(混んでいるときは別のものに)"
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-26, macos-15]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 60
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      MARKETING_VERSION: "1.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      # 開発用ビルドの番号とかさならないよう、1000 から数える
+      - name: Build number
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1000))" >> "$GITHUB_ENV"
+
+      - name: Check secrets
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+        run: |
+          missing=""
+          for n in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 DIST_CERT_P12 DIST_CERT_PASSWORD; do
+            if [ -z "${!n}" ]; then missing="$missing $n"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::Secrets が足りません:$missing(docs/TESTFLIGHT.md を参照)"; exit 1; fi
+
+      - name: Install signing certificate and API key
+        env:
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KC_PW="$(uuidgen)"
+          security create-keychain -p "$KC_PW" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KC_PW" "$KEYCHAIN"
+          echo "$DIST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -P "$DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KC_PW" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed 's/"//g')
+          rm "$RUNNER_TEMP/dist.p12"
+          mkdir -p "$RUNNER_TEMP/keys"
+          echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+
+      - name: Check App Store Connect
+        run: python3 tools/apple_setup.py testflight-check
+
+      - name: Install App Store profiles
+        run: |
+          python3 tools/apple_setup.py profiles --store \
+            --install "$HOME/Library/MobileDevice/Provisioning Profiles:$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+
+      - name: Use Xcode 26 (Liquid Glass needs the iOS 26 SDK)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1); fi
+          echo "Using $X"; sudo xcode-select -s "$X"
+
+      - name: Generate Xcode project (signed)
+        env:
+          SIGN_IDENTITY: Apple Distribution
+          APP_PROFILE: WanLock Store App
+          EXT_PROFILE: WanLock Store Monitor
+          REPORT_PROFILE: WanLock Store Report
+          WIDGET_PROFILE: WanLock Store Widgets
+          SHIELD_PROFILE: WanLock Store Shield
+          SHIELD_ACTION_PROFILE: WanLock Store Shield Action
+        run: python3 tools/genproj.py
+
+      - name: Archive
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project Tsumilog.xcodeproj \
+            -scheme Tsumilog \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/WanLock.xcarchive > build/archive.log 2>&1 \
+            || { grep -E "error:|FAILED" build/archive.log | sort -u | head -40
+                 if grep -q "family-controls" build/archive.log; then echo "::error::スクリーンタイムの配布許可(Family Controls Distribution)がまだのようです。docs/TESTFLIGHT.md の 1 を見てください"; fi
+                 exit 1; }
+
+      - name: Upload to TestFlight
+        run: |
+          set -o pipefail
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>provisioningProfiles</key><dict>
+              <key>com.wanlock.app</key><string>WanLock Store App</string>
+              <key>com.wanlock.app.monitor</key><string>WanLock Store Monitor</string>
+              <key>com.wanlock.app.report</key><string>WanLock Store Report</string>
+              <key>com.wanlock.app.widgets</key><string>WanLock Store Widgets</string>
+              <key>com.wanlock.app.shield</key><string>WanLock Store Shield</string>
+              <key>com.wanlock.app.shieldaction</key><string>WanLock Store Shield Action</string>
+            </dict>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/WanLock.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist build/ExportOptions.plist \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > build/export.log 2>&1 \
+            || { grep -E "error:|FAILED|ERROR" build/export.log | sort -u | head -20; exit 1; }
+          echo "### TestFlight に送りました(ビルド $BUILD_NUMBER)" >> "$GITHUB_STEP_SUMMARY"
+          echo "App Store Connect で処理が終わると(10〜30分)、TestFlight に出ます。" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+          rm -rf "$RUNNER_TEMP/keys"
