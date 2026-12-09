@@ -33,6 +33,10 @@ extension DogExpression {
 struct DogPose: Equatable {
     var yaw = 0.0, pitch = 0.0, rot = 0.0, roll = 0.0
     var values: [String: Double] = [:]
+    /// 顔全体の大きさ(表情を入れ替えるとき、いったん小さくして、新しい顔を大きくして出す)
+    var faceGrow = 1.0
+    /// 体や耳の形を決める値(これは入れ替えず、なめらかに変える)
+    static let bodyKeys: Set<String> = Set(["heart", "munch", "earUp"] + DogSpec.earShapes.map { $0.0 })
 
     subscript(_ key: String) -> Double { values[key] ?? 0 }
 
@@ -210,6 +214,12 @@ struct DogFace: View {
         let k = min(1, max(0, date.timeIntervalSince(changedAt) / Self.duration))
         if k >= 1 { return (to, 1) }
         var pose = from.mixed(to: to, move: Self.smoother(k), shape: Self.smoother(k))
+        // 顔の部品は形を混ぜない(混ぜると、目や口がとちゅうで変な形になる)。
+        // 前の顔が小さくなって消え、まん中で入れ替わって、新しい顔が大きくなって出る
+        for key in Set(from.values.keys).union(to.values.keys) where !DogPose.bodyKeys.contains(key) {
+            pose.values[key] = k < 0.5 ? from[key] : to[key]
+        }
+        pose.faceGrow = k < 0.5 ? from.faceGrow * (1 - Self.smoother(k * 2)) : Self.smoother(k * 2 - 1)
         // 玉がころんと回るように、途中で少しだけ横・上を向いてから戻る(大きく回すと、顔がゆがんで見える)
         let arc = sin(.pi * Self.smoother(k))
         pose.yaw += 0.05 * arc
@@ -475,8 +485,12 @@ enum DogRenderer {
         func faceLayer(_ pts: [CGPoint], _ visible: Double, width: Double, fill: Color? = nil, stroke: Color? = nil,
                        closed: Bool = false, around: CGPoint? = nil) {
             // 出たり消えたりするときは、透けずに、まん中から大きく・小さくなる
-            let g = min(1, visible)
-            guard g > 0.02, let result = ballPath(grown(pts, g, around: around ?? center(pts)), v, closed: closed) else { return }
+            // 表情を入れ替えるときは、顔全体を鼻のまわりに小さくする
+            let fg = pose.faceGrow
+            let base = grown(pts, fg, around: .zero)
+            let mid = around.map { grown([$0], fg, around: .zero)[0] } ?? center(base)
+            let g = min(1, visible) * fg
+            guard g > 0.02, let result = ballPath(grown(base, min(1, visible), around: mid), v, closed: closed) else { return }
             let (shape, zmin) = result
             var c = context
             c.opacity = max(0, min(1, (zmin - 0.04) / 0.2))   // 玉の端(うしろへ回りこむところ)だけ、ふわっと消える
@@ -490,7 +504,7 @@ enum DogRenderer {
                 let visible = p[d.param]
                 guard visible > 0.02 else { continue }
                 // 飾り全体のまん中から、いっしょに大きくなる
-                let g = min(1, visible)
+                let g = min(1, visible) * pose.faceGrow
                 let mid = center(d.shapes.flatMap(\.pts))
                 for s in d.shapes {
                     let fill = color(s.fill, fur: fur, ink: ink), stroke = color(s.stroke, fur: fur, ink: ink)
