@@ -146,3 +146,47 @@ final class NoisePlayer {
         if engine.isRunning { engine.pause() }
     }
 }
+
+/// タイマーが終わったときの「ポーン」という音。アプリを開いているときは、マナーモードでも鳴らす
+final class ChimePlayer {
+    static let shared = ChimePlayer()
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private var buffer: AVAudioPCMBuffer?
+
+    private func prepare() -> AVAudioPCMBuffer? {
+        if let buffer { return buffer }
+        let rate = 44_100.0
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+              let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate * 1.6)) else { return nil }
+        made.frameLength = made.frameCapacity
+        let data = made.floatChannelData![0]
+        // 高い音、少しおいて低い音(ポーン、ポーン)。だんだん小さくなって消える
+        let notes: [(start: Double, freq: Double)] = [(0, 1046.5), (0.45, 784.0)]
+        for i in 0..<Int(made.frameLength) {
+            let t = Double(i) / rate
+            var value = 0.0
+            for note in notes where t >= note.start {
+                let u = t - note.start
+                let attack = min(1, u / 0.01)
+                value += sin(2 * .pi * note.freq * u) * attack * exp(-u * 3.2) * 0.35
+                value += sin(2 * .pi * note.freq * 2 * u) * attack * exp(-u * 5) * 0.08
+            }
+            data[i] = Float(max(-1, min(1, value)))
+        }
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        buffer = made
+        return made
+    }
+
+    func play() {
+        guard let buffer = prepare() else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if !engine.isRunning { try? engine.start() }
+        player.stop()
+        player.scheduleBuffer(buffer, at: nil)
+        player.play()
+    }
+}

@@ -171,12 +171,12 @@ import AudioToolbox
         SocialModel.shared.push(state, force: true)   // 集中を途中でやめた: すねる
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-end", "rest-end"])
     }
-    /// 時間が来たときの音とバイブ(アプリを開いているとき)。音はマナーモードでは鳴らない
+    /// 時間が来たときの音とバイブ(アプリを開いているとき)。音はマナーモードでも鳴らす
     func timerAlert() {
-        if state.sound != false { AudioServicesPlaySystemSound(1005) }
+        if state.sound != false { ChimePlayer.shared.play() }
         if state.vibration != false {
-            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+            AudioServicesPlayAlertSound(kSystemSoundID_Vibrate)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) }
         }
     }
     private var warnedNotifications = false
@@ -194,7 +194,9 @@ import AudioToolbox
             guard session.countUp != true else { return }
             let auto = state.autoRun == true
             for (id, title, body, date) in [("focus-end", "休憩の時間です", "学習時間を記録しました。", session.focusEnd), ("rest-end", "休憩が終わりました", auto ? "次の集中が始まります。" : "次の勉強を始められます。", session.restEnd)] {
-                let content = UNMutableNotificationContent(); content.title = title; content.body = body; if state.sound != false { content.sound = .default }
+                let content = UNMutableNotificationContent(); content.title = title; content.body = body
+                // 音かバイブがオンなら鳴らす(通知は、音をつけないとバイブもしない。マナーモードのときはバイブだけになる)
+                if state.sound != false || state.vibration != false { content.sound = .default }
                 try await notifications.add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)))
             }
         } catch { self.error = "タイマーは開始しましたが、終了通知を設定できませんでした。" }
