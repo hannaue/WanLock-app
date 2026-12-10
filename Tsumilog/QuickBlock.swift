@@ -126,21 +126,23 @@ struct QuickBlockView: View {
     /// 始める前: 今日の目標・タグ・ワンちゃん・アプリ・スタート
     func idle(now: Date, done: Double, goal: Double) -> some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 24) {
-                    TargetCard(seconds: done, goal: goal) { target = true }
-                    tagPill(enabled: true)
-                    VStack(spacing: 6) {
-                        FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
-                            .lookOnTap { model.tapDog() }
-                        Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
-                            .font(.system(size: 170, weight: .heavy, design: .monospaced))
-                            .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
-                            // 画面の横いっぱいに大きく
-                            .frame(maxWidth: .infinity)
-                    }
-                }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 20)
-            }
+            // スクロールしなくても全部見えるように。画面が小さいときは、ワンちゃんと時間が少し小さくなる
+            VStack(spacing: 16) {
+                TargetCard(seconds: done, goal: goal) { target = true }
+                tagPill(enabled: true)
+                Spacer(minLength: 0)
+                VStack(spacing: 6) {
+                    FillDog(ratio: goal > 0 ? min(1, done / goal) : 0)
+                        .frame(minWidth: 80, maxWidth: 150, minHeight: 80, maxHeight: 150).aspectRatio(1, contentMode: .fit)
+                        .lookOnTap { model.tapDog() }
+                    Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
+                        .font(.system(size: 170, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
+                        // 画面の横いっぱいに大きく(縦が足りないときは小さく)
+                        .frame(maxWidth: .infinity, maxHeight: 190)
+                }
+                Spacer(minLength: 0)
+            }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
             // 始める前に、ブロックしないアプリを選ぶ(ほかはすべてブロック)。スクロールしなくても見えるよう、スタートのすぐ上に置く
             VStack(spacing: 4) {
                 Button { Task { await pickApps() } } label: { appsRow }.buttonStyle(.plain)
