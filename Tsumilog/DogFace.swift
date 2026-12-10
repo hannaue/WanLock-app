@@ -187,8 +187,9 @@ struct DogFace: View {
     private func livePose(at date: Date) -> (pose: DogPose, progress: Double) {
         var result = basePose(at: date)
         let offset = lookOffset(look, at: date)
-        result.pose.yaw += offset.yaw
-        result.pose.pitch += offset.pitch
+        // 回しすぎると、顔が玉のふちを越えて欠けたり消えたりする。どの表情も止まった形はこの中に収まる
+        result.pose.yaw = max(-0.95, min(0.95, result.pose.yaw + offset.yaw))
+        result.pose.pitch = max(-0.75, min(0.75, result.pose.pitch + offset.pitch))
         return result
     }
     /// 押されたほうへ、なめらかに顔を向けて、少ししたら戻る(続けて押されても、今の向きから動く)
@@ -565,9 +566,10 @@ struct LookOnTap: ViewModifier {
     @State private var look: DogLook?
     @State private var size: CGSize = .zero
     @State private var hops = 0
+    @State private var lastHop = Date.distantPast
+    /// 跳ねはじめたときに、押された側(跳ねている途中で向きが変わらないように)
+    @State private var side = 1.0
     func body(content: Content) -> some View {
-        // 押した側へ少しかたむく
-        let side = (look?.x ?? 0) >= 0 ? 1.0 : -1.0
         let jump = max(10, size.height * 0.14)
         content
             .environment(\.dogLook, look)
@@ -608,8 +610,14 @@ struct LookOnTap: ViewModifier {
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { p in
                 let w = max(1, size.width), h = max(1, size.height)
-                look = DogLook(x: max(-1, min(1, (p.x / w - 0.5) * 2)), y: max(-1, min(1, (p.y / h - 0.5) * 2)), at: Date())
-                hops += 1
+                let now = Date()
+                look = DogLook(x: max(-1, min(1, (p.x / w - 0.5) * 2)), y: max(-1, min(1, (p.y / h - 0.5) * 2)), at: now)
+                // 跳ねている途中で続けて押されても、最初から跳ね直さない(がくっと戻って見えるため)
+                if now.timeIntervalSince(lastHop) > 0.95 {
+                    lastHop = now
+                    side = (look?.x ?? 0) >= 0 ? 1.0 : -1.0
+                    hops += 1
+                }
                 action()
             }
     }
