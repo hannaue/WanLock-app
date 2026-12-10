@@ -139,13 +139,15 @@ struct QuickBlockView: View {
                             // 画面の横いっぱいに大きく
                             .frame(maxWidth: .infinity)
                     }
-                    // 始める前に、ブロックしないアプリを選ぶ(ほかはすべてブロック)
-                    Button { Task { await pickApps() } } label: { appsRow }.buttonStyle(.plain)
-                    if !model.authorized {
-                        Text("ブロックするには、スクリーンタイムの許可が必要です").font(.caption).foregroundStyle(Color.wanMuted)
-                    }
                 }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 20)
             }
+            // 始める前に、ブロックしないアプリを選ぶ(ほかはすべてブロック)。スクロールしなくても見えるよう、スタートのすぐ上に置く
+            VStack(spacing: 4) {
+                Button { Task { await pickApps() } } label: { appsRow }.buttonStyle(.plain)
+                if !model.authorized {
+                    Text("ブロックするには、スクリーンタイムの許可が必要です").font(.caption).foregroundStyle(Color.wanMuted)
+                }
+            }.padding(.horizontal, 20).padding(.bottom, 12)
             Button { Task { await model.start() } } label: {
                 Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 190, height: 72).liquidGlass(Capsule(), tint: Color.themeAccent)
             }.padding(.bottom, 110)
