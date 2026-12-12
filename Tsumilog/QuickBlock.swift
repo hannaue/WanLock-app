@@ -543,6 +543,8 @@ struct FocusSettingsSheet: View {
     @EnvironmentObject var model: StudyModel
     @Environment(\.dismiss) var dismiss
     @State private var more = false
+    /// どちらのアプリを選んでいるか("focus" / "rest")
+    @State private var picking: String?
     func flag(_ path: WritableKeyPath<StudyState, Bool?>, default value: Bool) -> Binding<Bool> {
         Binding(get: { model.state[keyPath: path] ?? value }, set: { v in model.save { $0[keyPath: path] = v }; model.settingsChanged() })
     }
@@ -572,13 +574,54 @@ struct FocusSettingsSheet: View {
                 } header: { Text("集中の時間") } footer: {
                     Text("ロックアウト: 集中のあいだは、途中でやめることも、ブロックの解除もできなくなります。\nストップウォッチ: 「おわり」を押すまで数えます(最大12時間)。")
                 }
+                // 集中中と休憩中で、使えるアプリを別々に選ぶ
+                Section {
+                    Button { Task { await pick("focus") } } label: { appsRow("集中中に使えるアプリ", "timer", model.state.focusApps) }
+                    Toggle(isOn: Binding(get: { model.state.freeRest }, set: { v in model.save { $0.freeRest = v }; model.settingsChanged() })) {
+                        Label("休憩中は制限しない", systemImage: "cup.and.saucer")
+                    }
+                    if !model.state.freeRest {
+                        Button { Task { await pick("rest") } } label: { appsRow("休憩中に使えるアプリ", "cup.and.saucer", model.state.restApps) }
+                    }
+                } header: { Text("使えるアプリ") } footer: {
+                    Text("選ばなかったアプリは、すべてブロックします。集中と休憩で、別々に選べます。")
+                }
                 Section { Button("その他の設定") { more = true } }
             }
             .foregroundStyle(Color.wanText).tint(model.timerTint)
             .greenNavigationTitle("設定")
             .toolbar { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("閉じる") }
             .sheet(isPresented: $more) { NavigationStack { SettingsView() } }
+            .sheet(isPresented: Binding(get: { picking != nil }, set: { if !$0 { finishPicking() } })) {
+                NavigationStack {
+                    FamilyActivityPicker(selection: Binding(
+                        get: { picking == "rest" ? model.state.restApps : model.state.focusApps },
+                        set: { value in model.save { if picking == "rest" { $0.restApps = value } else { $0.focusApps = value } } }))
+                        .greenNavigationTitle(picking == "rest" ? "休憩中に使えるアプリ" : "集中中に使えるアプリ").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { Button("完了") { finishPicking() } }
+                }
+            }
         }
+    }
+    func appsRow(_ title: String, _ symbol: String, _ selection: FamilyActivitySelection) -> some View {
+        HStack {
+            Label(title, systemImage: symbol)
+            Spacer()
+            Text(selection.applicationTokens.isEmpty ? "なし" : "\(selection.applicationTokens.count)個").foregroundStyle(Color.wanMuted)
+        }.foregroundStyle(Color.wanText)
+    }
+    func pick(_ which: String) async {
+        if !model.authorized { await model.authorize() }
+        if model.authorized { picking = which }
+    }
+    /// カテゴリごとの許可には対応していないので、アプリを個別に選んでもらう
+    func finishPicking() {
+        model.save {
+            if !$0.focusApps.categoryTokens.isEmpty || !$0.restApps.categoryTokens.isEmpty { model.error = "アプリを個別に選んでください。" }
+            $0.focusApps.categoryTokens = []; $0.restApps.categoryTokens = []; $0.restrictions = true
+        }
+        picking = nil
+        model.settingsChanged()
     }
 }
 
