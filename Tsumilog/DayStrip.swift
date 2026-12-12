@@ -78,7 +78,7 @@ struct DayScroller: View {
                 .overlay(Circle().stroke(Color.wanText.opacity(offset == 0 && !selectedCell ? 0.6 : 0), lineWidth: 1.5))
                 .animation(.snappy, value: selectedCell)
             ZStack {
-                if hours > 0 { HeatDog(color: model.timerTint, hours: hours).frame(width: selectedCell ? 88 : 58, height: selectedCell ? 88 : 58) }
+                if hours > 0 { HeatDog(color: StudyHeat.color(hours: hours) ?? model.timerTint, hours: hours).frame(width: selectedCell ? 88 : 58, height: selectedCell ? 88 : 58) }
                 else if planned { StripedCircle(color: model.timerTint).frame(width: 40, height: 40) }
                 else { Circle().fill(Color.wanMuted.opacity(0.18)).frame(width: 8, height: 8) }
             }.frame(height: 94, alignment: .center)
@@ -134,7 +134,7 @@ struct DayPanel: View {
             if !future {
                 label("勉強した時間")
                 VStack(spacing: 0) {
-                    row(liveTimeLabel(hours * 3600, model), icon: hours > 0 ? AnyView(HeatDog(color: model.timerTint, hours: hours).frame(width: 46, height: 46)) : nil, trailing: nil)
+                    row(liveTimeLabel(hours * 3600, model), icon: hours > 0 ? AnyView(HeatDog(color: StudyHeat.color(hours: hours) ?? model.timerTint, hours: hours).frame(width: 46, height: 46)) : nil, trailing: nil)
                     Divider().padding(.leading, 20)
                     Button { editLog = true } label: { row("記録を編集", icon: nil, trailing: "plus") }.buttonStyle(.plain)
                 }.background(Color.focusCard, in: RoundedRectangle(cornerRadius: 26))
