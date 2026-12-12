@@ -127,7 +127,8 @@ final class NoisePlayer {
     /// 選ぶ画面での試し聞き(数秒だけ)
     func sample(_ kind: NoiseKind, keepPlaying: Bool) {
         preview?.cancel()
-        guard kind != .off else { if !keepPlaying { stop() }; return }
+        // 「なし」を選んだら、集中中でもすぐ止める
+        guard kind != .off else { stop(); return }
         play(kind)
         guard !keepPlaying else { return }
         let work = DispatchWorkItem { [weak self] in self?.stop() }
