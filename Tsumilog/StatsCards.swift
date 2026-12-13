@@ -148,7 +148,7 @@ struct FocusDataCard: View {
 /// 集中の推移(アップルのスクリーンタイムと同じ形。Week / Day を切り替え、‹ › で前後の週や日へ)
 struct StudyTrendCard: View, Equatable {
     static func == (a: StudyTrendCard, b: StudyTrendCard) -> Bool {
-        a.rows == b.rows && a.period == b.period && a.date == b.date && a.range == b.range && a.theme == b.theme
+        a.rows == b.rows && a.period == b.period && a.date == b.date && a.range == b.range && a.theme == b.theme && a.rainbow == b.rainbow
     }
     var rows: [StudyRecord]
     var period: Int = 0
@@ -156,6 +156,8 @@ struct StudyTrendCard: View, Equatable {
     var range: DateInterval? = nil
     /// 色が変わったら描き直すため
     var theme: String? = nil
+    /// 棒を、勉強した時間の長さで虹色にぬる(カレンダーと同じ色)。科目では分けない
+    var rainbow = false
     @State private var week = false
     @State private var day = Calendar.current.startOfDay(for: Date())
     var calendar: Calendar { .current }
@@ -175,6 +177,17 @@ struct StudyTrendCard: View, Equatable {
         return result
     }
     var weekInterval: DateInterval { calendar.dateInterval(of: .weekOfYear, for: day)! }
+    /// 1本の棒を1色にまとめて、その日の合計時間の色をつける(Day の棒は、その日の合計の色)
+    func rainbowBars(_ pieces: [BarPiece], dayColor: Color?) -> (pieces: [BarPiece], colors: [String: Color]) {
+        var colors: [String: Color] = [:]
+        let bars = Dictionary(grouping: pieces, by: \.x).map { x, list -> BarPiece in
+            let total = list.reduce(0) { $0 + $1.value }
+            let key = "\(x.timeIntervalSince1970)"
+            colors[key] = dayColor ?? StudyHeat.color(hours: total / 60) ?? Color.themeAccent
+            return BarPiece(x: x, series: key, value: total)
+        }
+        return (bars, colors)
+    }
     var body: some View {
         let thisWeek = calendar.dateInterval(of: .weekOfYear, for: Date())!
         let wk = weekInterval
@@ -216,16 +229,29 @@ struct StudyTrendCard: View, Equatable {
                 Text(timeLabel(dayTotal * 60)).font(.system(size: 40, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
             }
             // Day は時間ごとのグラフだけ、Week は曜日ごとのグラフだけ
-            if week {
+            if rainbow {
+                let bars = week ? rainbowBars(weekPieces, dayColor: nil) : rainbowBars(hourPieces, dayColor: StudyHeat.color(hours: dayTotal / 60))
+                if week {
+                    AppleBarChart(pieces: bars.pieces, unit: .day, domain: wk.start...wk.end, colors: bars.colors, average: average,
+                                  stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(en), height: 160)
+                } else {
+                    AppleBarChart(pieces: bars.pieces, unit: .hour, domain: dayInterval.start...dayInterval.end, colors: bars.colors,
+                                  stride: (.hour, 6), format: .dateTime.hour().locale(en), height: 140)
+                }
+                if bars.pieces.isEmpty { Text("この期間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
+                HeatLegend()
+            } else if week {
                 AppleBarChart(pieces: weekPieces, unit: .day, domain: wk.start...wk.end, colors: colors, average: average,
                               stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(en), height: 160)
             } else {
                 AppleBarChart(pieces: hourPieces, unit: .hour, domain: dayInterval.start...dayInterval.end, colors: colors,
                               stride: (.hour, 6), format: .dateTime.hour().locale(en), height: 140)
             }
-            let shown = seriesTotals(week ? weekPieces : hourPieces)
-            if shown.isEmpty { Text("この期間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
-            else { SeriesLegend(totals: shown, colors: colors) }
+            if !rainbow {
+                let shown = seriesTotals(week ? weekPieces : hourPieces)
+                if shown.isEmpty { Text("この期間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
+                else { SeriesLegend(totals: shown, colors: colors) }
+            }
             Divider()
             HStack { Text("Total Focus Time"); Spacer(); Text(timeLabel((week ? weekTotal : dayTotal) * 60)).foregroundStyle(Color.wanMuted) }.font(.title3)
         }

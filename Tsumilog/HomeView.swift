@@ -45,7 +45,9 @@ struct HomeView: View {
                     if rules.isEmpty && (model.state.limits ?? []).isEmpty {
                         Text("「ブロックを追加」の＋で、時間帯ブロックや使いすぎブロックを作れます").font(.footnote).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center).padding(.top, 6)
                     }
-                    usageCard
+                    // スクリーンタイムのかわりに、勉強時間のグラフ(時間の長さで虹色)
+                    Text("勉強時間").font(.title3.bold()).foregroundStyle(Color.wanText).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    StudyTrendCard(rows: visibleRecords(model.state, now: Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)), theme: model.state.timerColorHex, rainbow: true).equatable()
                 }.padding(20)
             }.contentMargins(.bottom, 110, for: .scrollContent)
         }
