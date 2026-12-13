@@ -192,7 +192,7 @@ struct StudyTrendCard: View, Equatable {
         let thisWeek = calendar.dateInterval(of: .weekOfYear, for: Date())!
         let wk = weekInterval
         let weekPieces = pieces(days(wk), .day)
-        let colors = seriesColors(seriesTotals(weekPieces))
+        let colors = StudyHeat.subjectColors(seriesTotals(weekPieces))
         let elapsedDays = max(1, days(wk).filter { $0 <= Date() }.count)
         let weekTotal = weekPieces.reduce(0) { $0 + $1.value }
         let lastWeek = DateInterval(start: calendar.date(byAdding: .day, value: -7, to: wk.start)!, end: wk.start)

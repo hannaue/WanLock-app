@@ -316,7 +316,7 @@ struct SubjectDonut: View {
         Dictionary(grouping: records, by: \.subject).map { ($0.key, studySeconds($0.value, in: range)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
     }
     var body: some View {
-        let colors = seriesColors(subjects.map { ($0.name, $0.seconds) })
+        let colors = StudyHeat.subjectColors(subjects.map { ($0.name, $0.seconds) })
         let total = max(1, subjects.reduce(0) { $0 + $1.seconds })
         VStack(alignment: .leading, spacing: 14) {
             Label("科目の内訳", systemImage: "chart.pie").font(.headline).foregroundStyle(Color.themeAccent)

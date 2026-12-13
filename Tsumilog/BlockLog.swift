@@ -178,20 +178,26 @@ struct BlockLogInfo: View {
 
 /// 勉強した量で色が変わる(地震の震度のように、うすい青 → 緑 → 黄 → 赤 → むらさき → 黒)
 enum StudyHeat {
-    static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = [
-        (0.5, 0.62, 0.90, 1.00), (1, 0.24, 0.72, 1.00), (2, 0.22, 0.79, 0.42), (3, 0.72, 0.88, 0.29),
-        (4, 1.00, 0.83, 0.23), (5, 1.00, 0.62, 0.18), (6, 1.00, 0.29, 0.29), (8, 0.70, 0.23, 0.84), (10, 0.08, 0.08, 0.10),
+    private static let raw: [(Double, Int, Int, Int)] = [
+        (0.5, 0x96, 0xE0, 0xFF), (1, 0x31, 0xB0, 0xFF), (2, 0x2D, 0xB5, 0x68), (3, 0xB6, 0xD3, 0x44),
+        (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (6, 0xFF, 0x4A, 0x4A), (8, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
     ]
+    static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = raw.map { (hours: $0.0, r: Double($0.1) / 255, g: Double($0.2) / 255, b: Double($0.3) / 255) }
     static let labels: [(Double, String)] = [(0.5, "30m"), (2, "2h"), (4, "4h"), (6, "6h"), (8, "8h"), (10, "10h+")]
-    /// 少しでも勉強した日は色をつける(しなかった日は nil)
+    /// 少しでも勉強した日は色をつける(しなかった日は nil)。
+    /// あいだの色は混ぜない(混ぜるとにごるので)。その時間をこえた段の、すっきりした色にする
     static func color(hours: Double) -> Color? {
         guard hours > 0 else { return nil }
-        let h = max(stops[0].hours, min(stops.last!.hours, hours))
-        var i = 1
-        while i < stops.count - 1 && h > stops[i].hours { i += 1 }
-        let a = stops[i - 1], b = stops[i]
-        let t = b.hours > a.hours ? max(0, min(1, (h - a.hours) / (b.hours - a.hours))) : 1
-        return Color(red: a.r + (b.r - a.r) * t, green: a.g + (b.g - a.g) * t, blue: a.b + (b.b - a.b) * t)
+        let stop = stops.last { hours >= $0.hours } ?? stops[0]
+        return Color(red: stop.r, green: stop.g, blue: stop.b)
+    }
+    /// 科目ごとのグラフの色(同じ虹色から、見分けやすい順に)
+    private static let subjectRaw: [(Int, Int, Int)] = [(0x31, 0xB0, 0xFF), (0x2D, 0xB5, 0x68), (0xFF, 0xCF, 0x33), (0xFF, 0xA2, 0x27), (0xB9, 0x4F, 0xD9), (0x96, 0xE0, 0xFF), (0xB6, 0xD3, 0x44)]
+    static let subjectPalette: [Color] = subjectRaw.map { Color(red: Double($0.0) / 255, green: Double($0.1) / 255, blue: Double($0.2) / 255) }
+    static func subjectColors(_ totals: [(String, Double)]) -> [String: Color] {
+        var map: [String: Color] = [:]
+        for (i, item) in totals.sorted(by: { $0.1 > $1.1 }).prefix(subjectPalette.count).enumerated() { map[item.0] = subjectPalette[i] }
+        return map
     }
     static var gradient: LinearGradient {
         LinearGradient(stops: stops.map { .init(color: Color(red: $0.r, green: $0.g, blue: $0.b), location: ($0.hours - 0.5) / 9.5) }, startPoint: .leading, endPoint: .trailing)
