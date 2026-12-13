@@ -13,6 +13,7 @@ struct HomeView: View {
     @State private var adding = false
     @State private var usageWeek = false
     @State private var deletingLimit: LimitRule?
+    @State private var editingLimit: LimitRule?
     @State private var selectedDay = Calendar.current.startOfDay(for: Date())
     var rules: [BlockingSchedule] { (model.state.schedules ?? []).sorted { $0.startMinute < $1.startMinute } }
     var body: some View {
@@ -54,7 +55,8 @@ struct HomeView: View {
         .confirmationDialog("この使いすぎブロックを削除しますか？", isPresented: Binding(get: { deletingLimit != nil }, set: { if !$0 { deletingLimit = nil } }), titleVisibility: .visible) {
             Button("削除", role: .destructive) { if let rule = deletingLimit { model.deleteLimit(rule) }; deletingLimit = nil }
         }
-        .sheet(item: $editing) { rule in ScheduleEditorView(rule: rule, isNew: !rules.contains { $0.id == rule.id }) }
+        .sheet(item: $editing) { rule in AddBlockFlow(rule: rule) }
+        .sheet(item: $editingLimit) { rule in AddBlockFlow(limit: rule) }
         .confirmationDialog("この時間帯を削除しますか？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("削除", role: .destructive) { if let rule = deleting { model.deleteBlockingSchedule(rule) }; deleting = nil }
         }
@@ -117,14 +119,17 @@ struct HomeView: View {
     func limitRow(_ rule: LimitRule) -> some View {
         let hit = model.state.activeLimits(at: Date()).contains { $0.id == rule.id }
         return HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
-                    Text(rule.name).font(.headline).lineLimit(1)
-                    Text("1日 \(timeLabel(Double(rule.minutes * 60))) まで").font(.subheadline).foregroundStyle(Color.wanMuted)
-                }
-                ScheduleAppIcons(selection: rule.selection)
-            }.frame(maxWidth: .infinity, alignment: .leading)
+            Button { editingLimit = rule } label: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 6) {
+                        Text(rule.name).font(.headline).lineLimit(1)
+                        Text("1日 \(timeLabel(Double(rule.minutes * 60))) まで").font(.subheadline).foregroundStyle(Color.wanMuted)
+                    }
+                    ScheduleAppIcons(selection: rule.selection)
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
             Menu {
+                Button("編集") { editingLimit = rule }
                 Button(rule.enabled ? "オフにする" : "オンにする") { var changed = rule; changed.enabled.toggle(); model.saveLimit(changed) }
                 Button("削除", role: .destructive) { deletingLimit = rule }
             } label: {

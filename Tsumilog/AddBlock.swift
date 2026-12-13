@@ -98,6 +98,13 @@ struct AddBlockFlow: View {
     @State private var rule = BlockingSchedule(startMinute: 6 * 60, endMinute: 9 * 60, weekdays: Set(2...6))
     @State private var limit = LimitRule()
     @State private var picker = false
+    /// 今あるブロックを直すとき(種類は変えずに、時間から始める)
+    private let editing: Bool
+    init(rule: BlockingSchedule? = nil, limit: LimitRule? = nil) {
+        editing = rule != nil || limit != nil
+        if let rule { _rule = State(initialValue: rule); _kind = State(initialValue: "time"); _step = State(initialValue: 2) }
+        if let limit { _limit = State(initialValue: limit); _kind = State(initialValue: "limit"); _step = State(initialValue: 2) }
+    }
     @State private var saving = false
     var selection: Binding<FamilyActivitySelection> { kind == "time" ? $rule.selection : $limit.selection }
     var body: some View {
@@ -118,8 +125,8 @@ struct AddBlockFlow: View {
                 }
             } else {
                 HStack(spacing: 14) {
-                    Button { withAnimation { step -= 1 } } label: {
-                        Text("戻る").font(.headline).foregroundStyle(Color.wanText).frame(maxWidth: .infinity, minHeight: 58)
+                    Button { if editing && step == 2 { dismiss() } else { withAnimation { step -= 1 } } } label: {
+                        Text(editing && step == 2 ? "やめる" : "戻る").font(.headline).foregroundStyle(Color.wanText).frame(maxWidth: .infinity, minHeight: 58)
                             .background(Color(UIColor.systemGray6), in: Capsule())
                     }
                     Button { next() } label: {
