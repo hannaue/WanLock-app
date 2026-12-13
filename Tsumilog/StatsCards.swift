@@ -353,9 +353,15 @@ struct FillDog: View {
         // 反応がないときは、目標の進み具合で決める
         return progressFace
     }
+    /// 目標の進み具合(0〜1)ごとの表情。上から順に、その割合をこえたらこの顔
+    static let steps: [(Double, DogExpression)] = [
+        (0, .strain), (0.10, .browRaise), (0.25, .normal), (0.40, .lookUp), (0.50, .smirk),
+        (0.65, .paws), (0.75, .sparkle), (0.90, .sleepy), (1.0, .shy),
+    ]
     var progressFace: DogExpression {
         // 0%はくやしい(ぐぬぬ) → 上がるほど、うれしい顔に
-        ratio >= 1 ? .shy : ratio >= 0.75 ? .sparkle : ratio >= 0.5 ? .smirk : ratio >= 0.25 ? .normal : ratio > 0 ? .strain : .strainHard
+        if ratio <= 0 { return .strainHard }
+        return Self.steps.last { ratio >= $0.0 }?.1 ?? .strain
     }
     var body: some View {
         GeometryReader { geo in

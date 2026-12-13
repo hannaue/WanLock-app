@@ -7,10 +7,10 @@ extension StudyState {
         let phase = phase(at: now)
         let hour = calendar.component(.hour, from: now)
 
-        // 集中中: 残り1分は あせっ、それ以外は キリッ
+        // 集中中: 残り1分は キリッ、それ以外は 見上げる
         if phase == "focus" {
             if let session, session.focusEnd.timeIntervalSince(now) <= 60 { return .focus }
-            return .focus
+            return .lookUp
         }
         // 集中を最後まで続けた直後は にんまり
         var completedEnd = lastCompletedFocusEnd

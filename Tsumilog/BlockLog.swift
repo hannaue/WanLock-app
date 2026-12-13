@@ -208,9 +208,14 @@ struct HeatDog: View {
         // 目標の時間を決めるときのワンちゃんと同じ顔
         DogFace(tint: color, expression: Self.face(hours: hours), intro: intro)
     }
-    /// その日の勉強時間で変わる顔(メーターと同じ6つの顔)
+    /// その日の勉強時間ごとの表情。その時間をこえたらこの顔
+    static let steps: [(Double, DogExpression)] = [
+        (0, .strain), (0.5, .browRaise), (1, .normal), (1.5, .lookUp), (2, .smirk), (3, .paws),
+        (4, .sparkle), (5, .sleepy), (6, .shy), (8, .cool), (10, .love),
+    ]
     static func face(hours: Double) -> DogExpression {
-        hours >= 6 ? .shy : hours >= 4 ? .sparkle : hours >= 2 ? .smirk : hours >= 1 ? .normal : hours > 0 ? .strain : .strainHard
+        if hours <= 0 { return .strainHard }
+        return steps.last { hours >= $0.0 }?.1 ?? .strain
     }
 }
 
