@@ -437,6 +437,8 @@ struct SocialInfo: Codable {
     var code: String
     var name: String
     var enabled = true
+    /// 勉強するたびに自動で共有するか(オフなら「今の記録を共有」を押したときだけ)
+    var autoShare = false
     var friends: [String] = []
     var blocked: [String] = []
     var likes: [String] = []
@@ -449,6 +451,7 @@ struct SocialInfo: Codable {
         code = try c.decode(String.self, forKey: .code)
         name = try c.decode(String.self, forKey: .name)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        autoShare = try c.decodeIfPresent(Bool.self, forKey: .autoShare) ?? false
         friends = try c.decodeIfPresent([String].self, forKey: .friends) ?? []
         blocked = try c.decodeIfPresent([String].self, forKey: .blocked) ?? []
         likes = try c.decodeIfPresent([String].self, forKey: .likes) ?? []

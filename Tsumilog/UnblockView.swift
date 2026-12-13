@@ -16,7 +16,7 @@ struct UnblockView: View {
             Color.focusBackground.ignoresSafeArea()
             VStack(spacing: 26) {
                 HStack {
-                    Button { model.cancelUnblock() } label: { Image(systemName: "xmark").font(.title.bold()).foregroundStyle(Color.wanText).frame(width: 48, height: 48) }.accessibilityLabel("やめる")
+                    Button { model.cancelUnblock() } label: { Image(systemName: "xmark").font(.title.bold()).foregroundStyle(model.timerTint).frame(width: 48, height: 48) }.accessibilityLabel("やめる")
                     Spacer()
                     HStack(spacing: 6) {
                         Text("解除する")
@@ -51,14 +51,15 @@ struct UnblockView: View {
                 }
             }.padding(22)
         }
+        .tint(model.timerTint)
         .sheet(isPresented: $info) {
             VStack(spacing: 20) {
                 Text("どのくらい解除しますか？").font(.title2.bold()).padding(.top, 30)
                 Text("解除したらすぐに時間が数えはじめます。アプリを使っていなくても進みます。").multilineTextAlignment(.center)
                 DogFace(tint: model.timerTint, animated: true, expression: .sweat).frame(width: 110, height: 110)
                 Text("時間になると、アプリはまたブロックされます。").multilineTextAlignment(.center)
-                Button("閉じる") { info = false }.font(.headline)
-            }.padding(28).presentationDetents([.medium])
+                Button("閉じる") { info = false }.font(.headline).foregroundStyle(model.timerTint)
+            }.padding(28).tint(model.timerTint).presentationDetents([.medium])
         }
     }
     var holdButton: some View {

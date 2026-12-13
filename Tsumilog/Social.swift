@@ -60,9 +60,10 @@ struct FriendProfile: Identifiable {
         return false
     }
 
-    /// 自分の記録を送る(何度も送らないよう、少し間をあける)
-    func push(_ state: StudyState, force: Bool = false) {
-        guard let social = state.social, social.enabled, !pushing else { return }
+    /// 自分の記録を送る(何度も送らないよう、少し間をあける)。
+    /// manual: 自分で押したとき。自動の共有がオフなら、自分で押したときだけ送る
+    func push(_ state: StudyState, force: Bool = false, manual: Bool = false) {
+        guard let social = state.social, social.enabled, manual || social.autoShare, !pushing else { return }
         guard force || Date().timeIntervalSince(lastPush) > 120 else { return }
         pushing = true
         lastPush = Date()
@@ -171,6 +172,18 @@ struct FriendsView: View {
     @State private var commentText = ""
     @State private var detail: FriendProfile?
     var info: SocialInfo? { model.state.social }
+    /// 自分で選んだときだけ、今の記録を友達に送る
+    var shareNowButton: some View {
+        VStack(spacing: 6) {
+            Button { social.push(model.state, force: true, manual: true) } label: {
+                Label("今の記録を共有する", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50).background(model.timerTint, in: Capsule())
+            }
+            if let updated = info.flatMap({ social.profiles[$0.code]?.updated }) {
+                Text("最後に共有: " + updated.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Color.wanMuted)
+            }
+        }
+    }
     var visibleCodes: [String] { info.map { [$0.code] + $0.friends.filter { !$0.isEmpty && !(info?.blocked.contains($0) ?? false) } } ?? [] }
     var body: some View {
         VStack(spacing: 0) {
@@ -186,6 +199,7 @@ struct FriendsView: View {
                 ScrollView {
                     VStack(spacing: 18) {
                         MyShareCard(info: info)
+                        if info.enabled && !info.autoShare { shareNowButton }
                         if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
                         Picker("表示", selection: $tab) { Text("タイムライン").tag(0); Text("今週のランキング").tag(1) }.pickerStyle(.segmented)
                         if tab == 0 { timeline } else { ranking }
@@ -259,7 +273,7 @@ struct FriendsView: View {
                                 social.reactions[item.postID] = face?.rawValue
                                 s.social = social
                             }
-                            social.push(model.state, force: true)
+                            social.push(model.state, force: true, manual: true)
                         },
                         comment: { commentPost = item.postID },
                         open: { detail = item.profile },
@@ -270,7 +284,7 @@ struct FriendsView: View {
             CommentSheet { text in
                 if let post = commentPost {
                     model.save { s in s.social?.comments.append(SocialComment(post: post, text: text, date: Date())) }
-                    social.push(model.state, force: true)
+                    social.push(model.state, force: true, manual: true)
                 }
                 commentPost = nil
             }
@@ -610,7 +624,7 @@ struct SocialStart: View {
                         guard await social.checkAccount() else { return }
                         let nick = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
                         model.save { $0.social = SocialInfo(code: SocialModel.newCode(), name: nick) }
-                        social.push(model.state, force: true)
+                        social.push(model.state, force: true, manual: true)
                     }
                 } label: {
                     Text("はじめる").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 56)
@@ -652,10 +666,11 @@ struct FriendListSheet: View {
                         let nick = String(rename.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
                         guard !nick.isEmpty else { return }
                         model.save { $0.social?.name = nick }
-                        social.push(model.state, force: true)
+                        social.push(model.state, force: true, manual: true)
                     }
                     Toggle("自分の記録を共有する", isOn: Binding(get: { model.state.social?.enabled ?? false }, set: { v in model.save { $0.social?.enabled = v } }))
-                } footer: { Text("オフにすると、友達にあなたの新しい記録が見えなくなります。左にスワイプすると友達を外せます。") }
+                    Toggle("勉強するたびに自動で共有", isOn: Binding(get: { model.state.social?.autoShare ?? false }, set: { v in model.save { $0.social?.autoShare = v } }))
+                } footer: { Text("自動の共有がオフのときは、友達の画面で「今の記録を共有する」を押したときだけ、友達に新しい記録が見えます。左にスワイプすると友達を外せます。") }
             }
             .foregroundStyle(Color.wanText).tint(Color.themeAccent)
             .greenNavigationTitle("友達の一覧")
