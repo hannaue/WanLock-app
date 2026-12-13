@@ -19,7 +19,10 @@ let secondEpoch = Date(timeIntervalSinceReferenceDate: 0)
 func wholeSecond(_ date: Date) -> Date { Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down)) }
 func clockText(_ seconds: Double, hours: Bool = true) -> String {
     let value = max(0, Int(seconds))
-    return hours ? String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) : String(format: "%02d:%02d", value / 60, value % 60)
+    if hours { return String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
+    // 1時間をこえたら、iPhone のタイマーと同じく 1:30:00 のように時間も出す
+    if value >= 3600 { return String(format: "%d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
+    return String(format: "%02d:%02d", value / 60, value % 60)
 }
 func visibleRecords(_ state: StudyState, now: Date = Date()) -> [StudyRecord] {
     var rows = state.records

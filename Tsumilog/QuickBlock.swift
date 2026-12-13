@@ -545,6 +545,8 @@ struct FocusSettingsSheet: View {
     @State private var more = false
     /// どちらのアプリを選んでいるか("focus" / "rest")
     @State private var picking: String?
+    /// 集中の時間のくるくる(iPhone のタイマーと同じ、時間と分)を開いているか
+    @State private var wheel = false
     func flag(_ path: WritableKeyPath<StudyState, Bool?>, default value: Bool) -> Binding<Bool> {
         Binding(get: { model.state[keyPath: path] ?? value }, set: { v in model.save { $0[keyPath: path] = v }; model.settingsChanged() })
     }
@@ -561,9 +563,16 @@ struct FocusSettingsSheet: View {
                     } label: { Label("タイマー", systemImage: "arrow.up.arrow.down") }
                     Toggle(isOn: flag(\.lockout, default: false)) { Label("ロックアウト", systemImage: "lock") }
                     Toggle(isOn: flag(\.autoRun, default: false)) { Label("自動でくり返す(集中⇄休憩)", systemImage: "repeat") }
-                    Picker(selection: Binding(get: { model.state.focusMinutes }, set: { v in model.save { $0.focusMinutes = v }; model.settingsChanged() })) {
-                        ForEach([5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 90, 120], id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) }
-                    } label: { Label("集中", systemImage: "timer") }.disabled(model.state.countUp == true)
+                    Button { withAnimation(.snappy) { wheel.toggle() } } label: {
+                        HStack {
+                            Label("集中", systemImage: "timer")
+                            Spacer()
+                            Text(timeLabel(Double(model.state.focusMinutes * 60))).monospacedDigit().foregroundStyle(wheel ? model.timerTint : Color.wanMuted)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(model.state.countUp == true)
+                    if wheel && model.state.countUp != true {
+                        TimerWheel(minutes: Binding(get: { model.state.focusMinutes }, set: { v in model.save { $0.focusMinutes = v }; model.settingsChanged() }))
+                    }
                     Picker(selection: Binding(get: { model.state.restMinutes }, set: { v in model.save { $0.restMinutes = v }; model.settingsChanged() })) {
                         ForEach(1...30, id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) }
                     } label: { Label("短い休憩", systemImage: "cup.and.saucer") }.disabled(model.state.countUp == true)
@@ -745,5 +754,26 @@ struct HoldButton: View {
         })
         .accessibilityLabel("長押しで終える")
         .accessibilityAction(named: "終える") { action() }
+    }
+}
+
+/// iPhone の時計アプリのタイマーと同じ、「時間」と「分」のくるくる(1分〜12時間)
+struct TimerWheel: View {
+    @Binding var minutes: Int
+    var body: some View {
+        let hour = Binding(get: { minutes / 60 }, set: { minutes = min(12 * 60, max(1, $0 * 60 + minutes % 60)) })
+        let minute = Binding(get: { minutes % 60 }, set: { minutes = min(12 * 60, max(1, minutes / 60 * 60 + $0)) })
+        HStack(spacing: 0) {
+            column(hour, 0...12, "時間")
+            column(minute, 0...59, "分")
+        }.frame(height: 180)
+    }
+    func column(_ value: Binding<Int>, _ range: ClosedRange<Int>, _ unit: String) -> some View {
+        HStack(spacing: 6) {
+            Picker(unit, selection: value) {
+                ForEach(range, id: \.self) { Text("\($0)").monospacedDigit().tag($0) }
+            }.pickerStyle(.wheel).frame(width: 70).clipped()
+            Text(unit).font(.headline)
+        }.frame(maxWidth: .infinity)
     }
 }
