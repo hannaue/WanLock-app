@@ -116,6 +116,7 @@ struct DogFace: View {
     /// 押されたときに、前の「見る向き」から続けて動かすためのずれ
     @State private var lookYaw = 0.0
     @State private var lookPitch = 0.0
+    @State private var lookAt = Date.distantPast
     /// 表情を切り替えている最中か(止まっている絵のワンちゃんも、切り替えのあいだだけ動かす)
     @State private var transitioning = false
     /// 表示したときの、ぽよんとした動き
@@ -146,42 +147,52 @@ struct DogFace: View {
             // 今の表情を覚えておく(最初の切り替えから、なめらかに変わるように)
             if toExpression == nil { toExpression = target }
         }
-        .onChange(of: look) { old, _ in
-            let rest = lookOffset(old, at: Date())
+        .onChange(of: look) { old, new in
+            // 押された時刻を基準にする(重ねた2匹のワンちゃんが、まったく同じに動くように)
+            let at = new?.at ?? Date()
+            let rest = lookOffset(old, at: at)
             lookYaw = rest.yaw
             lookPitch = rest.pitch
+            lookAt = at
             transitioning = true
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64((Self.lookTime + 0.1) * 1_000_000_000))
-                if let look, Date().timeIntervalSince(look.at) < Self.lookTime { return }
-                if Date().timeIntervalSince(changedAt) >= Self.duration { transitioning = false }
+                settle()
             }
         }
         .onChange(of: target) { old, newValue in
             if toExpression == nil { toExpression = old }
             wanted = newValue
+            // 切り替えを始める時刻は、ここで決める(待ち時間のずれで、重ねた2匹がずれないように)
+            let start = Date().addingTimeInterval(0.2)
             // 少しだけ待って、そのあいだに何度も変わったら最後の表情だけにする(行ったり来たりでがたつかないように)
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard wanted == newValue else { return }
-                begin(newValue)
+                begin(newValue, at: start)
             }
         }
         .accessibilityHidden(true)
     }
 
     /// 新しい表情へ、今の途中の形のまま、なめらかに続ける(ぱっと変わらないように)
-    private func begin(_ newValue: DogExpression) {
+    private func begin(_ newValue: DogExpression, at start: Date) {
         guard toExpression != newValue else { return }
-        let now = Date()
-        fromPose = basePose(at: now).pose
+        fromPose = basePose(at: start).pose
         toExpression = newValue
-        changedAt = now
+        changedAt = start
         transitioning = true
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.1) * 1_000_000_000))
-            if Date().timeIntervalSince(changedAt) >= Self.duration { transitioning = false }
+            settle()
         }
+    }
+    /// 表情の切り替えも、押したほうを見る動きも、両方終わってから止める
+    /// (片方だけ終わったときに止めると、向いていた顔がぱっと正面に戻ってしまう)
+    private func settle() {
+        let now = Date()
+        guard now.timeIntervalSince(lookAt) >= Self.lookTime, now.timeIntervalSince(changedAt) >= Self.duration else { return }
+        transitioning = false
     }
     /// 今の表情(切り替えの途中なら、途中の形)
     private func livePose(at date: Date) -> (pose: DogPose, progress: Double) {
