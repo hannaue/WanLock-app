@@ -112,9 +112,20 @@ def api(conf: dict, method: str, path: str, body: dict | None = None) -> dict:
         headers={"Authorization": "Bearer " + token(conf), "Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(request) as response:
-            raw = response.read()
-            return json.loads(raw) if raw else {}
+        # Apple が返事をしないまま止まることがあるので、60秒で切って、3回までやり直す
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    raw = response.read()
+                    return json.loads(raw) if raw else {}
+            except urllib.error.HTTPError:
+                raise
+            except (urllib.error.URLError, TimeoutError, OSError) as error:
+                if attempt == 2:
+                    sys.exit(f"App Store Connect に接続できませんでした: {error}")
+                print(f"  App Store Connect の返事がないので、やり直します({attempt + 1}/3)", flush=True)
+                time.sleep(5)
+        return {}
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")
         try:
