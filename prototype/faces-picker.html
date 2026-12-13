@@ -75,7 +75,7 @@ async function capture() {
   for (const b of d.querySelectorAll("#poses button")) {
     w.drawPoseNow(Number(b.dataset.i));
     const name = b.id.slice(2); base[name] = b.firstChild.textContent.trim();
-    faces[name] = d.querySelector("svg.view").outerHTML.replace(/ id="[^"]*"| class="view"| role="img"| aria-label="[^"]*"/g, "").replace(/viewBox="[^"]*"/, 'viewBox="220 280 800 800"');
+    faces[name] = d.querySelector("svg.view").outerHTML.replace(/ id="[^"]*"| class="view"| role="img"| aria-label="[^"]*"/g, "").replace(/viewBox="[^"]*"/, 'viewBox="120 170 1040 1040"');
     order.push(name);
   }
   document.getElementById("loading").remove();
