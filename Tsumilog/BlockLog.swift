@@ -183,7 +183,7 @@ enum StudyHeat {
         (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (6, 0xFF, 0x4A, 0x4A), (8, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
     ]
     /// 白をまぜて淡くする(0 = そのまま、1 = まっ白)
-    private static let paleness = 0.42
+    private static let paleness = 0.0
     private static func pale(_ v: Int) -> Double { let c = Double(v) / 255; return c + (1 - c) * paleness }
     static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = raw.map { (hours: $0.0, r: pale($0.1), g: pale($0.2), b: pale($0.3)) }
     static let labels: [(Double, String)] = [(0.5, "30m"), (2, "2h"), (4, "4h"), (6, "6h"), (8, "8h"), (10, "10h+")]
