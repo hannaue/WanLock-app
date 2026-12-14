@@ -201,8 +201,8 @@ struct FriendsView: View {
                         MyShareCard(info: info)
                         if info.enabled && !info.autoShare { shareNowButton }
                         if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
-                        Picker("表示", selection: $tab) { Text("タイムライン").tag(0); Text("今週のランキング").tag(1) }.pickerStyle(.segmented)
-                        if tab == 0 { timeline } else { ranking }
+                        // ランキングは出さない(くらべずに、おたがいの記録だけ見られるように)
+                        timeline
                     }.padding(20)
                 }
                 .refreshable { await social.refresh(visibleCodes) }
