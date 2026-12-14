@@ -182,7 +182,10 @@ enum StudyHeat {
         (0.5, 0x96, 0xE0, 0xFF), (1, 0x31, 0xB0, 0xFF), (2, 0x2D, 0xB5, 0x68), (3, 0xB6, 0xD3, 0x44),
         (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (6, 0xFF, 0x4A, 0x4A), (8, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
     ]
-    static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = raw.map { (hours: $0.0, r: Double($0.1) / 255, g: Double($0.2) / 255, b: Double($0.3) / 255) }
+    /// 白をまぜて淡くする(0 = そのまま、1 = まっ白)
+    private static let paleness = 0.42
+    private static func pale(_ v: Int) -> Double { let c = Double(v) / 255; return c + (1 - c) * paleness }
+    static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = raw.map { (hours: $0.0, r: pale($0.1), g: pale($0.2), b: pale($0.3)) }
     static let labels: [(Double, String)] = [(0.5, "30m"), (2, "2h"), (4, "4h"), (6, "6h"), (8, "8h"), (10, "10h+")]
     /// 少しでも勉強した日は色をつける(しなかった日は nil)。
     /// あいだの色は混ぜない(混ぜるとにごるので)。その時間をこえた段の、すっきりした色にする
@@ -193,7 +196,7 @@ enum StudyHeat {
     }
     /// 科目ごとのグラフの色(同じ虹色から、見分けやすい順に)
     private static let subjectRaw: [(Int, Int, Int)] = [(0x31, 0xB0, 0xFF), (0x2D, 0xB5, 0x68), (0xFF, 0xCF, 0x33), (0xFF, 0xA2, 0x27), (0xB9, 0x4F, 0xD9), (0x96, 0xE0, 0xFF), (0xB6, 0xD3, 0x44)]
-    static let subjectPalette: [Color] = subjectRaw.map { Color(red: Double($0.0) / 255, green: Double($0.1) / 255, blue: Double($0.2) / 255) }
+    static let subjectPalette: [Color] = subjectRaw.map { Color(red: pale($0.0), green: pale($0.1), blue: pale($0.2)) }
     static func subjectColors(_ totals: [(String, Double)]) -> [String: Color] {
         var map: [String: Color] = [:]
         for (i, item) in totals.sorted(by: { $0.1 > $1.1 }).prefix(subjectPalette.count).enumerated() { map[item.0] = subjectPalette[i] }
