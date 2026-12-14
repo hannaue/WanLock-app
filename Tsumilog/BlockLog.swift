@@ -186,6 +186,13 @@ enum StudyHeat {
     private static let paleness = 0.0
     private static func pale(_ v: Int) -> Double { let c = Double(v) / 255; return c + (1 - c) * paleness }
     static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = raw.map { (hours: $0.0, r: pale($0.1), g: pale($0.2), b: pale($0.3)) }
+    /// 勉強しなかった日(すぎた日)の色。見本と同じ白っぽい灰色
+    static let rest = Color(red: 0xE2 / 255.0, green: 0xEA / 255.0, blue: 0xF1 / 255.0)
+    /// カレンダーの1日の色: 勉強した日は虹色、勉強しなかったすぎた日は灰色、今日とこれからの日は nil
+    static func dayColor(hours: Double, on day: Date) -> Color? {
+        if let c = color(hours: hours) { return c }
+        return day < Calendar.current.startOfDay(for: Date()) ? rest : nil
+    }
     static let labels: [(Double, String)] = [(0.5, "30m"), (2, "2h"), (4, "4h"), (6, "6h"), (8, "8h"), (10, "10h+")]
     /// 少しでも勉強した日は色をつける(しなかった日は nil)。
     /// あいだの色は混ぜない(混ぜるとにごるので)。その時間をこえた段の、すっきりした色にする

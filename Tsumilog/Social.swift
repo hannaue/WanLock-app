@@ -505,7 +505,7 @@ struct FriendDetailSheet: View {
                         }
                         MonthGrid(month: month) { d in
                             let hours = profile.seconds(on: d) / 3600
-                            if let color = StudyHeat.color(hours: hours) { HeatDog(color: color, hours: hours, intro: false).frame(width: 36, height: 36) }
+                            if let color = StudyHeat.dayColor(hours: hours, on: d) { HeatDog(color: color, hours: hours, intro: false).frame(width: 36, height: 36) }
                             else {
                                 Text("\(Calendar.current.component(.day, from: d))").font(.subheadline).foregroundStyle(Color.wanMuted)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)

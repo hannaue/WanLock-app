@@ -73,7 +73,7 @@ struct HeatmapCard: View {
             }
             MonthGrid(month: month, cellHeight: 52) { d in
                 let hours = studySeconds(rows, in: Calendar.current.dateInterval(of: .day, for: d)!) / 3600
-                if let color = StudyHeat.color(hours: hours) { HeatDog(color: color, hours: hours, intro: false).frame(width: 48, height: 48) }
+                if let color = StudyHeat.dayColor(hours: hours, on: d) { HeatDog(color: color, hours: hours, intro: false).frame(width: 48, height: 48) }
                 else {
                     Text("\(Calendar.current.component(.day, from: d))").font(.subheadline.bold())
                         .foregroundStyle(d > Date() ? Color.wanText.opacity(0.4) : Color.wanText)
