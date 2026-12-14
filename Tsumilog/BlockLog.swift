@@ -176,11 +176,11 @@ struct BlockLogInfo: View {
     }
 }
 
-/// 勉強した量で色が変わる(地震の震度のように、うすい青 → 緑 → 黄 → 赤 → むらさき → 黒)
+/// 勉強した量で色が変わる(見本の色だけを使う: 白っぽい灰色 → 水色 → 青 → 緑 → 黄緑 → 黄 → オレンジ → むらさき → 黒)
 enum StudyHeat {
     private static let raw: [(Double, Int, Int, Int)] = [
-        (0.5, 0x96, 0xE0, 0xFF), (1, 0x31, 0xB0, 0xFF), (2, 0x2D, 0xB5, 0x68), (3, 0xB6, 0xD3, 0x44),
-        (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (6, 0xFF, 0x4A, 0x4A), (8, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
+        (0, 0xE2, 0xEA, 0xF1), (0.5, 0x96, 0xE0, 0xFF), (1, 0x31, 0xB0, 0xFF), (2, 0x2D, 0xB5, 0x68), (3, 0xB6, 0xD3, 0x44),
+        (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (7, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
     ]
     /// 白をまぜて淡くする(0 = そのまま、1 = まっ白)
     private static let paleness = 0.0
@@ -193,7 +193,9 @@ enum StudyHeat {
         if let c = color(hours: hours) { return c }
         return day < Calendar.current.startOfDay(for: Date()) ? rest : nil
     }
-    static let labels: [(Double, String)] = [(0.5, "30m"), (2, "2h"), (4, "4h"), (6, "6h"), (8, "8h"), (10, "10h+")]
+    static let labels: [(Double, String)] = [(0, "0分"), (2, "2h"), (4, "4h"), (7, "7h"), (10, "10h+")]
+    /// 色の見本で、いちばん右の段(10時間〜)の終わり
+    static let legendEnd = 11.0
     /// 少しでも勉強した日は色をつける(しなかった日は nil)。
     /// あいだの色は混ぜない(混ぜるとにごるので)。その時間をこえた段の、すっきりした色にする
     static func color(hours: Double) -> Color? {
@@ -210,7 +212,15 @@ enum StudyHeat {
         return map
     }
     static var gradient: LinearGradient {
-        LinearGradient(stops: stops.map { .init(color: Color(red: $0.r, green: $0.g, blue: $0.b), location: ($0.hours - 0.5) / 9.5) }, startPoint: .leading, endPoint: .trailing)
+        // 色は混ぜずに、段ごとにくっきり分ける(カレンダーのワンちゃんと同じ色だけが並ぶように)
+        var list: [Gradient.Stop] = []
+        for (i, s) in stops.enumerated() {
+            let c = Color(red: s.r, green: s.g, blue: s.b)
+            let end = i + 1 < stops.count ? stops[i + 1].hours : legendEnd
+            list.append(.init(color: c, location: s.hours / legendEnd))
+            list.append(.init(color: c, location: end / legendEnd))
+        }
+        return LinearGradient(stops: list, startPoint: .leading, endPoint: .trailing)
     }
 }
 
@@ -243,7 +253,7 @@ struct HeatLegend: View {
             GeometryReader { geo in
                 ForEach(StudyHeat.labels, id: \.1) { item in
                     Text(item.1).font(.caption2).foregroundStyle(Color.wanText).fixedSize()
-                        .position(x: min(geo.size.width - 22, max(14, geo.size.width * (item.0 - 0.5) / 9.5)), y: 8)
+                        .position(x: min(geo.size.width - 22, max(14, geo.size.width * item.0 / StudyHeat.legendEnd)), y: 8)
                 }
             }.frame(height: 16)
         }
