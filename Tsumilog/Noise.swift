@@ -30,28 +30,41 @@ enum NoiseKind: String, CaseIterable, Identifiable {
     }
 }
 
+/// 音を作るところ。いつも同じ 48kHz で作る(イヤホンやスピーカーが変わっても、同じ音になるように)
 final class NoiseSynth {
     var kind: NoiseKind = .off
     private let rate: Double
     private var t = 0.0
-    private var seed: UInt32 = 0x1234_5678
-    private var brown = 0.0, pink = [0.0, 0.0, 0.0], low = 0.0, low2 = 0.0
+    private var seed: UInt32
+    private var brown = 0.0, low = 0.0, low2 = 0.0
+    private var pink = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     private var burst = 0.0, burstDecay = 0.0, chirpLeft = 0.0, chirpFreq = 0.0, chirpPhase = 0.0
-    init(rate: Double) { self.rate = rate }
+    init(rate: Double, seed: UInt32) { self.rate = rate; self.seed = seed }
 
+    /// 前の音の名残りを消す(切り替えたときに、前の音がまざって変な音にならないように)
+    func reset() {
+        brown = 0; low = 0; low2 = 0; pink = [0, 0, 0, 0, 0, 0, 0]
+        burst = 0; burstDecay = 0; chirpLeft = 0; chirpPhase = 0
+    }
+    /// かたよりのない白い雑音(xorshift)
     private func white() -> Double {
-        seed = seed &* 1_664_525 &+ 1_013_904_223
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5
         return Double(seed) / Double(UInt32.max) * 2 - 1
     }
     private func chance(_ perSecond: Double) -> Bool { (white() + 1) / 2 < perSecond / rate }
 
-    func next() -> Float {
+    func next() -> Double {
         let w = white()
         brown = (brown + w * 0.02) * 0.998
-        pink[0] = 0.997 * pink[0] + w * 0.029
-        pink[1] = 0.985 * pink[1] + w * 0.032
-        pink[2] = 0.950 * pink[2] + w * 0.048
-        let p = (pink[0] + pink[1] + pink[2]) * 0.8
+        // やわらかいピンクの雑音(Paul Kellet の方法)
+        pink[0] = 0.99886 * pink[0] + w * 0.0555179
+        pink[1] = 0.99332 * pink[1] + w * 0.0750759
+        pink[2] = 0.96900 * pink[2] + w * 0.1538520
+        pink[3] = 0.86650 * pink[3] + w * 0.3104856
+        pink[4] = 0.55000 * pink[4] + w * 0.5329522
+        pink[5] = -0.7616 * pink[5] - w * 0.0168980
+        let p = (pink[0] + pink[1] + pink[2] + pink[3] + pink[4] + pink[5] + pink[6] + w * 0.5362) * 0.11
+        pink[6] = w * 0.115926
         t += 1 / rate
         var out = 0.0
         switch kind {
@@ -90,26 +103,76 @@ final class NoiseSynth {
             low += (w - low) * 0.08
             out = p * 0.04 + low * burst * 0.08
         }
-        return Float(max(-1, min(1, out)))
+        return out
+    }
+}
+
+/// 左右2つの音を少しまぜて、広がりのあるステレオにする。
+/// 鳴らしはじめ・止めるとき・音を変えるときは、ふわっと大きく・小さくする(ブツッという音が出ないように)
+final class NoiseMixer {
+    static let rate = 48_000.0
+    private let left = NoiseSynth(rate: rate, seed: 0x1234_5678)
+    private let right = NoiseSynth(rate: rate, seed: 0x9E37_79B9)
+    /// これから鳴らしたい音(画面の側が変える)
+    var wanted: NoiseKind = .off
+    private var current: NoiseKind = .off
+    private var gain = 0.0
+    private let step = 1 / (0.35 * rate)   // 0.35秒で大きく・小さく
+
+    var silent: Bool { current == .off && gain <= 0 }
+
+    func next() -> (Float, Float) {
+        if wanted != current {
+            // 今の音を小さくしきってから、新しい音にかえる
+            gain = max(0, gain - step)
+            if gain <= 0 {
+                current = wanted
+                left.reset(); right.reset()
+                left.kind = current; right.kind = current
+            }
+        } else if current != .off {
+            gain = min(1, gain + step)
+        }
+        let a = left.next(), b = right.next()
+        // なめらかにおさえる(大きい音で割れないように)
+        func soft(_ x: Double) -> Float { Float(tanh(x * gain * 1.1)) }
+        return (soft(a * 0.8 + b * 0.2), soft(b * 0.8 + a * 0.2))
     }
 }
 
 final class NoisePlayer {
     static let shared = NoisePlayer()
     private let engine = AVAudioEngine()
-    private lazy var synth = NoiseSynth(rate: engine.outputNode.outputFormat(forBus: 0).sampleRate > 0 ? engine.outputNode.outputFormat(forBus: 0).sampleRate : 44_100)
+    private let mixer = NoiseMixer()
     private var node: AVAudioSourceNode?
     private var preview: DispatchWorkItem?
+    private var stopWork: DispatchWorkItem?
+    /// 今、鳴らしているはずか(電話やイヤホンの抜き差しのあとに、また鳴らすため)
+    private var shouldPlay = false
+
+    private init() {
+        let center = NotificationCenter.default
+        // イヤホンをつけた・はずした など、音の出口が変わったら、つなぎ直して続ける
+        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.resume() }
+        // 電話などで止まったあと、終わったら続ける
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            if let raw, AVAudioSession.InterruptionType(rawValue: raw) == .ended { self?.resume() }
+        }
+    }
 
     private func prepare() {
         guard node == nil else { return }
-        let synth = self.synth
-        let format = AVAudioFormat(standardFormatWithSampleRate: engine.outputNode.outputFormat(forBus: 0).sampleRate > 0 ? engine.outputNode.outputFormat(forBus: 0).sampleRate : 44_100, channels: 1)!
+        let mixer = self.mixer
+        // 音はいつも 48kHz・ステレオで作り、出口に合わせた変換は AVAudioEngine にまかせる
+        let format = AVAudioFormat(standardFormatWithSampleRate: NoiseMixer.rate, channels: 2)!
         let source = AVAudioSourceNode(format: format) { _, _, frames, buffers in
             let list = UnsafeMutableAudioBufferListPointer(buffers)
             for frame in 0..<Int(frames) {
-                let value = synth.next()
-                for buffer in list { buffer.mData?.assumingMemoryBound(to: Float.self)[frame] = value }
+                let (l, r) = mixer.next()
+                for (i, buffer) in list.enumerated() {
+                    buffer.mData?.assumingMemoryBound(to: Float.self)[frame] = i == 0 ? l : r
+                }
             }
             return noErr
         }
@@ -136,15 +199,30 @@ final class NoisePlayer {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
     }
     private func play(_ kind: NoiseKind) {
+        stopWork?.cancel()
         prepare()
-        synth.kind = kind
+        shouldPlay = true
+        mixer.wanted = kind
         try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
-        if !engine.isRunning { try? engine.start() }
+        if !engine.isRunning { engine.prepare(); try? engine.start() }
+    }
+    private func resume() {
+        guard shouldPlay, mixer.wanted != .off else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if !engine.isRunning { engine.prepare(); try? engine.start() }
     }
     func stop() {
-        synth.kind = .off
-        if engine.isRunning { engine.pause() }
+        shouldPlay = false
+        mixer.wanted = .off
+        // 小さくしきってから止める(ブツッと切れないように)
+        stopWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.shouldPlay, self.engine.isRunning else { return }
+            self.engine.pause()
+        }
+        stopWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 }
 
