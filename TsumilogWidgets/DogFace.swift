@@ -129,8 +129,8 @@ struct DogFace: View {
     var body: some View {
         Group {
             if (animated || transitioning) && visible && !reduceMotion && scenePhase == .active {
-                // いつも毎秒60コマで、なめらかに
-                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+                // 画面が出せるいちばん多いコマ数で(120Hzの画面なら毎秒120コマ)、動画のようになめらかに
+                TimelineView(.animation) { context in
                     let live = livePose(at: context.date)
                     canvas(pose: live.pose, time: context.date.timeIntervalSinceReferenceDate, progress: live.progress,
                            sway: animated ? 1 : sin(.pi * live.progress), live: true)
