@@ -43,6 +43,7 @@ jobs:
           python3 tools/test_preferences.py
 
       - name: Build (unsigned, iOS device)
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodebuild \

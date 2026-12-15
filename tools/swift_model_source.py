@@ -6,4 +6,4 @@ def model_source(root):
     models += 'struct StudyTag' + source.split('struct StudyTag', 1)[1].split('extension StudyDisk', 1)[0]
     models += 'enum Quotes' + source.split('enum Quotes', 1)[1]
     models = '\n'.join(line for line in models.splitlines() if not line.startswith('import '))
-    return 'import Foundation\nstruct FamilyActivitySelection: Codable {}\nstruct ApplicationToken: Codable {}\n' + models
+    return 'import Foundation\nstruct FamilyActivitySelection: Codable {}\nstruct ApplicationToken: Codable {}\n' + models + '\n'
