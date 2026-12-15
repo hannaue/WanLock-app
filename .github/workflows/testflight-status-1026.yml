@@ -25,7 +25,9 @@ jobs:
           import json, os, sys, time
           from pathlib import Path
           sys.path.insert(0, "tools")
-          from apple_setup import api, load_config
+          from apple_setup import api as asc_api, load_config
+          def api(_conf, method, path, body=None):
+              return asc_api(load_config(), method, path, body)
           conf = load_config()
           old_id = "89e76106-6e2b-4b20-ba96-8c3e129447e1"
           apps = api(conf, "GET", "/apps?filter[bundleId]=com.wanlock.app&limit=2")["data"]
