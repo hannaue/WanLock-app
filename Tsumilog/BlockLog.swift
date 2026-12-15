@@ -212,15 +212,8 @@ enum StudyHeat {
         return map
     }
     static var gradient: LinearGradient {
-        // 色は混ぜずに、段ごとにくっきり分ける(カレンダーのワンちゃんと同じ色だけが並ぶように)
-        var list: [Gradient.Stop] = []
-        for (i, s) in stops.enumerated() {
-            let c = Color(red: s.r, green: s.g, blue: s.b)
-            let end = i + 1 < stops.count ? stops[i + 1].hours : legendEnd
-            list.append(.init(color: c, location: s.hours / legendEnd))
-            list.append(.init(color: c, location: end / legendEnd))
-        }
-        return LinearGradient(stops: list, startPoint: .leading, endPoint: .trailing)
+        // 見本と同じように、となりの色へなめらかにつなぐ
+        LinearGradient(stops: stops.map { .init(color: Color(red: $0.r, green: $0.g, blue: $0.b), location: $0.hours / legendEnd) }, startPoint: .leading, endPoint: .trailing)
     }
 }
 
