@@ -49,7 +49,7 @@ struct StudyWidgetView: View {
                 Text(duration(Double(minutes * 60))).font(.system(size: family == .systemSmall ? 26 : 34, weight: .regular))
                     .foregroundStyle(Color.wanText).lineLimit(1).minimumScaleFactor(0.6).privacySensitive()
                 AppleBarChart(pieces: pieces, unit: .hour, domain: start...calendar.date(byAdding: .day, value: 1, to: start)!, colors: colors,
-                              stride: (.hour, 6), format: .dateTime.hour().locale(Locale(identifier: "en_US")), height: family == .systemSmall ? 80 : 96)
+                              stride: (.hour, 6), format: .dateTime.hour().locale(Locale(identifier: "ja_JP")), height: family == .systemSmall ? 80 : 96)
                     .privacySensitive()
             }.padding(.trailing, family == .systemMedium ? 12 : 0).frame(maxWidth: .infinity, alignment: .leading)
             if family == .systemMedium {

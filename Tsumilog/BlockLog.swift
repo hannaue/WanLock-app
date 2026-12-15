@@ -139,7 +139,7 @@ struct DayRecordsSheet: View {
                             Image(systemName: "tag").foregroundStyle(hexColor(model.state.tagColor(row.subject)))
                             VStack(alignment: .leading) {
                                 Text(row.subject)
-                                Text("\(row.start.formatted(date: .omitted, time: .shortened))–\(row.end.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(Color.wanMuted)
+                                Text("\(row.start.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))–\(row.end.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))").font(.caption).foregroundStyle(Color.wanMuted)
                             }
                             Spacer()
                             Text(timeLabel(row.seconds))
@@ -149,7 +149,7 @@ struct DayRecordsSheet: View {
                 }
                 if !opened.isEmpty {
                     Section("ブロックの解除") {
-                        ForEach(opened) { e in HStack { Text(e.date.formatted(date: .omitted, time: .shortened)); Spacer(); Text(timeLabel(Double(e.minutes * 60))) } }
+                        ForEach(opened) { e in HStack { Text(e.date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP")))); Spacer(); Text(timeLabel(Double(e.minutes * 60))) } }
                     }
                 }
             }.foregroundStyle(Color.wanText)

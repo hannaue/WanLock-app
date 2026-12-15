@@ -45,6 +45,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(model)
+                .environment(\.locale, Locale(identifier: "ja_JP"))
                 .tint(Color.themeAccent).foregroundStyle(Color.wanText)
                 .onChange(of: scene) { _, phase in
                     if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); OpenCounter.record("wanlock"); Task { await model.restoreAuthorizationIfNeeded(); await model.restoreTimerNotifications(); await CloudBackup.shared.restoreIfNeeded(into: model) } }

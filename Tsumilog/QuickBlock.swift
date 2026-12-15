@@ -318,7 +318,7 @@ struct TargetEditorView: View {
                 GoalDog(minutes: weekend ? weekendValue : weekday).frame(height: 200)
                 RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: weekend ? $weekendValue : $weekday,
                             label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-                Text("min").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 20)
+                Text("分").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 20)
                 Spacer()
                 HStack(spacing: 16) {
                     choice("平日", weekday, selected: !weekend) { weekend = false }
