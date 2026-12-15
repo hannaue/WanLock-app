@@ -45,6 +45,7 @@ struct HomeView: View {
                     if rules.isEmpty && (model.state.limits ?? []).isEmpty {
                         Text("「ブロックを追加」の＋で、時間帯ブロックや使いすぎブロックを作れます").font(.footnote).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center).padding(.top, 6)
                     }
+                    if model.state.needsHomeChoice { HomeChoiceCard() }
                     if model.state.selectedHomeSummary.showsScreenTime {
                         usageCard
                     }

@@ -5,7 +5,7 @@ func selectedTimerColor(_ hex: String?, dark: Bool) -> Color {
         return Color(red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
     }
     // WanLock のワンちゃんの青(夜は少し明るく)
-    return dark ? Color(red: 0.35, green: 0.78, blue: 1.0) : Color(red: 3.0 / 255, green: 155.0 / 255, blue: 229.0 / 255)
+    return dark ? Color(red: 0.35, green: 0.78, blue: 1.0) : Color(red: 49.0 / 255, green: 176.0 / 255, blue: 1.0)
 }
 func timerColorHex(_ color: Color) -> String? {
     var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0

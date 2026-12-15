@@ -32,26 +32,25 @@ struct HomeSummaryOptions: View {
     }
 }
 
-/// 初回だけ聞き、選んだ後はホームに選択肢を残さない。
-struct HomeChoiceView: View {
+/// グラフの位置で選べる、小さな初回案内。選ばずに閉じることもできる。
+struct HomeChoiceCard: View {
     @EnvironmentObject var model: StudyModel
+    @State private var selection = HomeSummary.study
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                Text("ホームに何を表示しますか？").font(.largeTitle.bold())
-                Text("片方だけでも、両方でも。見たい内容を選んでください。")
-                    .foregroundStyle(Color.wanMuted)
-                HomeSummaryOptions()
-                Text("選んだあとは、この画面は表示しません。あとから設定で変更できます。")
-                    .font(.footnote).foregroundStyle(Color.wanMuted)
-                Button {
-                    model.save { $0.homeSummary = $0.selectedHomeSummary; $0.homeChoiceConfirmed = true }
-                } label: {
-                    Text("この内容でホームを開く").font(.headline).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 60).background(model.timerTint, in: Capsule())
-                }
-            }.padding(24)
-        }.foregroundStyle(Color.wanText).background(Color.focusBackground.ignoresSafeArea())
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ホームに表示する内容").font(.headline)
+            Picker("表示する内容", selection: $selection) {
+                ForEach(HomeSummary.allCases) { option in Text(option.title).tag(option) }
+            }.pickerStyle(.menu)
+            Text("あとから設定で変更できます。").font(.caption).foregroundStyle(Color.wanMuted)
+            HStack {
+                Button("今は選ばない") { model.save { $0.homeChoiceConfirmed = true } }
+                Spacer()
+                Button("保存") { model.save { $0.homeSummary = selection; $0.homeChoiceConfirmed = true } }
+                    .fontWeight(.semibold)
+            }.font(.subheadline)
+        }.padding(16).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 20))
+            .onAppear { selection = model.state.selectedHomeSummary }
     }
 }
 

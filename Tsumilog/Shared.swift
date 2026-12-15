@@ -372,7 +372,7 @@ struct StudyTag: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
     var colorHex: String
-    static let palette = ["#039BE5", "#8E24AA", "#F4511E", "#F6BF26", "#33B679", "#0B8043", "#3F51B5", "#616161", "#E67C73", "#7986CB", "#D50000"]
+    static let palette = ["#31B0FF", "#96E0FF", "#2DB568", "#B6D344", "#FFCF33", "#FFA227", "#FF6354", "#ED5996", "#B94FD9", "#151519"]
     /// はじめから入っているタグ(学生と、それ以外)。色は名前ごとに決めておく
     static let studentDefaults: [(String, String)] = [
         ("課題", "#8CCBFF"), ("試験勉強", "#F5B8E8"), ("研究", "#F9D3A8"), ("授業の復習", "#F7D046"), ("インターン", "#C8F0A0"),

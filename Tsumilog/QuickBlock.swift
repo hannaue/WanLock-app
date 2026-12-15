@@ -70,12 +70,12 @@ struct RulerPicker: View {
 
 struct QuickBlockView: View {
     @EnvironmentObject var model: StudyModel
-    @State private var target = false
     @State private var tags = false
     @State private var noise = false
     @State private var settings = false
     @State private var appPicker = false
     @State private var finish = false
+    @State private var changingTimer = false
     @State private var info = false
     var body: some View {
         VStack(spacing: 0) {
@@ -104,14 +104,21 @@ struct QuickBlockView: View {
                 let today = Calendar.current.dateInterval(of: .day, for: now)!
                 let done = studySeconds(visibleRecords(model.state, now: now), in: today)
                 let goal = Double(model.state.goalMinutes(on: now) * 60)
-                if model.state.session == nil {
-                    idle(now: now, done: done, goal: goal)
-                } else {
-                    running(now: now, phase: phase, done: done, goal: goal)
+                GeometryReader { geometry in
+                    ScrollView {
+                        timerBody(now: now, phase: phase, done: done, goal: goal)
+                            .frame(minHeight: geometry.size.height)
+                    }.scrollIndicators(.hidden)
                 }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .sheet(isPresented: $target) { TargetEditorView() }
+        .confirmationDialog(model.paused ? "記録を保存してタイマーをリセットしますか？" : "記録を保存して終了しますか？", isPresented: $finish, titleVisibility: .visible) {
+            Button(model.paused ? "リセット" : "終了", role: .destructive) {
+                guard !model.lockedOut, !changingTimer else { return }
+                model.stop()
+            }
+            Button("キャンセル", role: .cancel) {}
+        }
         .sheet(isPresented: $tags) { TagPickerView() }
         .sheet(isPresented: $noise) { NoiseSheet() }
         .sheet(isPresented: $settings) { FocusSettingsSheet() }
@@ -128,96 +135,66 @@ struct QuickBlockView: View {
             }
         }
     }
-    /// 始める前: 今日の目標・タグ・ワンちゃん・アプリ・スタート
-    func idle(now: Date, done: Double, goal: Double) -> some View {
-        VStack(spacing: 0) {
-            // スクロールしなくても全部見えるように。画面が小さいときは、ワンちゃんと時間が少し小さくなる
-            VStack(spacing: 16) {
-                TargetCard(seconds: done, goal: goal) { target = true }
-                tagPill(enabled: true)
-                Spacer(minLength: 0)
-                VStack(spacing: 6) {
-                    FillDog(ratio: goal > 0 ? min(1, done / goal) : 0)
-                        .frame(minWidth: 80, maxWidth: 150, minHeight: 80, maxHeight: 150).aspectRatio(1, contentMode: .fit)
-                        .lookOnTap { model.tapDog() }
-                    TimerReadout(seconds: Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60),
-                                 maximumMinutes: maximumTimerMinutes, tint: model.timerTint)
-                }
-                Spacer(minLength: 0)
-            }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-            // 始める前に、ブロックしないアプリを選ぶ(ほかはすべてブロック)。スクロールしなくても見えるよう、スタートのすぐ上に置く
-            VStack(spacing: 4) {
-                Button { Task { await pickApps() } } label: { appsRow }.buttonStyle(.plain)
-                if !model.authorized {
-                    Text("ブロックするには、スクリーンタイムの許可が必要です").font(.caption).foregroundStyle(Color.wanMuted)
-                }
-            }.padding(.horizontal, 20).padding(.bottom, 12)
-            Button { Task { await model.start() } } label: {
-                Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent).frame(width: 190, height: 72).liquidGlass(Capsule(), tint: Color.themeAccent)
-            }.padding(.bottom, 110)
-        }
-    }
-    /// 集中中・休憩中・一時停止中: 情報は少なく(タグ・ワンちゃん・時間・アプリ)
-    func running(now: Date, phase: String, done: Double, goal: Double) -> some View {
-        VStack(spacing: 22) {
-            tagPill(enabled: false).padding(.top, 8)
+    /// 状態とモードで犬・数字・ボタンの位置を変えない。
+    func timerBody(now: Date, phase: String, done: Double, goal: Double) -> some View {
+        VStack(spacing: 16) {
+            tagPill(enabled: model.state.session == nil).padding(.top, 12)
             Spacer(minLength: 0)
-            // 統計のメーターと同じ、今日の目標の進み具合(集中中も休憩中も同じ意味)
-            FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
-                .lookOnTap { model.tapDog() }
-            TimerReadout(seconds: display(now: now, phase: phase),
-                         maximumMinutes: maximumTimerMinutes,
-                         tint: model.paused ? Color.wanMuted : model.timerTint)
-            // 今日の目標までの進み具合(集中しているあいだも、1秒ずつ増える)
-            HStack(spacing: 6) {
-                Image(systemName: "flame").foregroundStyle(model.timerTint)
-                // 秒まで出して、1秒ごとに増えるのが見えるように
-                Text("今日 " + liveTimeLabel(done, model)).monospacedDigit()
-                Text("/ 目標 " + timeLabel(goal)).foregroundStyle(Color.wanMuted)
-            }.font(.headline).lineLimit(1).minimumScaleFactor(0.5)
-            appsRow
+            timerFace(seconds: display(now: now, phase: phase), done: done, goal: goal)
             Spacer(minLength: 0)
-            controls(phase: phase).padding(.bottom, 110)
+            VStack(spacing: 12) {
+                Button { Task { await pickApps() } } label: { appsRow }
+                    .buttonStyle(.plain).disabled(model.state.session != nil)
+                controls(phase: phase)
+                Text(model.lockedOut ? "集中が終わるまで停止できません" : !model.authorized ? "ブロックにはスクリーンタイムの許可が必要です" : "")
+                    .font(.caption).foregroundStyle(Color.wanMuted).frame(height: 20)
+            }.padding(.bottom, timerBottomPadding)
         }.padding(.horizontal, 20)
     }
-    var maximumTimerMinutes: Int { [model.state.focusMinutes, model.state.restMinutes, model.state.longBreakMinutes ?? 0, model.state.countUp == true ? 720 : 0].max() ?? 25 }
-    /// 下のボタン: 集中中は「一時停止」、止めたら「長押しで終える」と「再開」
-    @ViewBuilder func controls(phase: String) -> some View {
-        if model.paused {
-            // 左: 長押しで終える(灰色の四角)、右: 再開(色つきの丸に白い三角)
-            HStack(alignment: .top) {
-                VStack(spacing: 16) {
-                    Text("長押しで集中を終える").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.7)
-                    HoldButton(symbol: "stop", size: 100) { model.stop() }
-                }.frame(maxWidth: .infinity)
-                VStack(spacing: 16) {
-                    Text("再開").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted)
-                    Button { Task { await model.resume() } } label: {
-                        Image(systemName: "play.fill").font(.system(size: 40, weight: .bold)).foregroundStyle(.white).offset(x: 3)
-                            .frame(width: 100, height: 100).background(model.timerTint, in: Circle())
-                    }.accessibilityLabel("再開")
-                }.frame(maxWidth: .infinity)
+    private var timerBottomPadding: CGFloat {
+        if #available(iOS 18.0, *) { return 20 }
+        return 110
+    }
+    // どちらも12時間ぶんの桁数を確保し、モードで数字の大きさを変えない。
+    var maximumTimerMinutes: Int { [720, model.state.focusMinutes, model.state.restMinutes, model.state.longBreakMinutes ?? 0].max() ?? 720 }
+    func timerFace(seconds: Double, done: Double, goal: Double) -> some View {
+        VStack(spacing: 6) {
+            FillDog(ratio: goal > 0 ? min(1, done / goal) : 0)
+                .frame(width: 150, height: 150)
+                .lookOnTap { model.tapDog() }
+            TimerReadout(seconds: seconds, maximumMinutes: maximumTimerMinutes,
+                         tint: model.paused ? Color.wanMuted : model.timerTint)
+        }.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+    }
+    func controls(phase: String) -> some View {
+        let idle = model.state.session == nil
+        let paused = model.paused
+        let stopped = idle || paused
+        return HStack {
+            clockButton(stopped ? "リセット" : "終了", color: Color.wanMuted,
+                        enabled: !idle && !model.lockedOut && !changingTimer) { finish = true }
+            Spacer(minLength: 32)
+            clockButton(idle ? "開始" : paused ? "再開" : phase == "rest" ? "休憩中" : "停止",
+                        color: stopped ? model.timerTint : Color(red: 1, green: 0.39, blue: 0.33),
+                        enabled: !model.lockedOut && phase != "rest" && !changingTimer) {
+                guard !changingTimer else { return }
+                changingTimer = true
+                Task {
+                    defer { changingTimer = false }
+                    if model.state.session == nil { await model.start() }
+                    else if model.paused { await model.resume() }
+                    else { model.pause() }
+                }
             }
-        } else if phase == "rest" || model.state.session?.countUp == true {
-            VStack(spacing: 12) {
-                Text(phase == "rest" ? "長押しで休憩を終える" : "長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
-                HoldButton(symbol: "stop", size: 100) { model.stop() }
-            }
-        } else if model.lockedOut {
-            VStack(spacing: 8) {
-                Image(systemName: "lock").font(.title)
-                Text("ロックアウト中").font(.subheadline.bold())
-            }.foregroundStyle(Color.wanMuted).frame(height: 96)
-        } else {
-            HStack {
-                Spacer()
-                Button { model.pause() } label: {
-                    Image(systemName: "pause").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 90, height: 90).background(model.timerTint, in: Circle())
-                }.accessibilityLabel("一時停止")
-                Spacer()
-            }
-        }
+        }.padding(.horizontal, 10).frame(height: 88)
+    }
+    func clockButton(_ title: String, color: Color, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.headline).foregroundStyle(color)
+                .frame(width: 88, height: 88)
+                .background(color.opacity(0.14), in: Circle())
+                .overlay(Circle().stroke(color.opacity(0.22), lineWidth: 1).padding(4))
+        }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
     func tagPill(enabled: Bool) -> some View {
         Button { tags = true } label: {
