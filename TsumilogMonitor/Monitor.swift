@@ -2,6 +2,7 @@ import DeviceActivity
 import Foundation
 import ManagedSettings
 import UserNotifications
+import os
 final class Monitor: DeviceActivityMonitor {
     private func reconcile(_ activity: DeviceActivityName, focusEnded: Bool = false, ended: Bool = false) {
         do {
@@ -9,7 +10,7 @@ final class Monitor: DeviceActivityMonitor {
             var restMinutes = 5
             var sound = true
             var vibration = true
-            try StudyDisk.update(endingSchedule: ended && activity.rawValue.hasPrefix("block.") ? activity.rawValue : nil) {
+            try StudyDisk.update(refreshWidgets: !activity.rawValue.hasPrefix("block.")) {
                 if activity.rawValue.hasPrefix("unblock.") {
                     // 一時的な解除の時間が来たら、ブロックを戻す(見張りが始まったときは何もしない)
                     guard focusEnded || ended else { return }
@@ -51,7 +52,10 @@ final class Monitor: DeviceActivityMonitor {
                 if sound || vibration { content.sound = .default }
                 UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "auto-" + next.id.uuidString, content: content, trigger: nil))
             }
-        } catch { StudyDisk.shield.clearAllSettings(); StudyDisk.scheduledShield.clearAllSettings() }
+        } catch {
+            // 一時的なファイルエラーで、すでに適用した制限まで解除しない。
+            Logger(subsystem: "com.wanlock.app", category: "Monitor").error("ブロックの更新に失敗: \(error.localizedDescription, privacy: .public)")
+        }
     }
     override func intervalDidStart(for activity: DeviceActivityName) { reconcile(activity) }
     /// 使いすぎブロック: 1日に使える時間をこえたら、その日はブロック

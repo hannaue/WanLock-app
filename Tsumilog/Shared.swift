@@ -258,7 +258,7 @@ enum StudyDisk {
     static var modified: Date? {
         (try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent("state.json").path))?[.modificationDate] as? Date
     }
-    @discardableResult static func update(endingSchedule: String? = nil, _ change: (inout StudyState) -> Void = { _ in }) throws -> StudyState {
+    @discardableResult static func update(refreshWidgets: Bool = true, _ change: (inout StudyState) -> Void = { _ in }) throws -> StudyState {
         let folder = directory
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let fd = open(folder.appendingPathComponent("state.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
@@ -277,8 +277,10 @@ enum StudyDisk {
         let encoded = try encoder.encode(state)
         let changed = (try? Data(contentsOf: url)) != encoded
         if changed { try encoded.write(to: url, options: .atomic) }
+        // 制限を先に適用する。拡張のメモリ制限でウィジェット集計が止まっても、ブロックは残す。
+        apply(state)
         let missingWidgetData = StudyWidgetData.url.map { !FileManager.default.fileExists(atPath: $0.path) || StudyWidgetData.read().schema != 3 } ?? false
-        if changed || missingWidgetData {
+        if refreshWidgets && (changed || missingWidgetData) {
             let pending = state.session.flatMap { active in state.records.contains(where: { $0.id == active.id }) ? nil : active }
             var hours: [WidgetStudyDay] = []
             for offset in 0..<8 {
@@ -313,28 +315,28 @@ enum StudyDisk {
                 WidgetCenter.shared.reloadTimelines(ofKind: "TsumilogStudy")
             }
         }
-        apply(state, endingSchedule: endingSchedule)
         return state
     }
-    static func apply(_ state: StudyState, endingSchedule: String? = nil) {
-        if AuthorizationCenter.shared.authorizationStatus == .approved {
-            removal.application.denyAppRemoval = state.noDelete == true ? true : nil
-        }
-        let now = Date()
+    static func apply(_ state: StudyState, at now: Date = Date()) {
+        // 許可の要求はアプリ側で行い、権限の強制は OS に任せる。
+        // 拡張では AuthorizationCenter が未初期化のため、ここで参照すると制限を誤って解除してしまう。
+        removal.application.denyAppRemoval = state.noDelete == true ? true : nil
         let opened = (state.tempUnblocks ?? []).filter { $0.until > now }
         let openTokens = Set(opened.compactMap { $0.token })
         let openAll = opened.contains { $0.token == nil }
         let hitLimits = state.activeLimits(at: now)
-        if AuthorizationCenter.shared.authorizationStatus == .approved && !hitLimits.isEmpty && !openAll {
+        if !hitLimits.isEmpty && !openAll {
             let apps = hitLimits.reduce(into: Set<ApplicationToken>()) { $0.formUnion($1.selection.applicationTokens) }.subtracting(openTokens)
             let cats = hitLimits.reduce(into: Set<ActivityCategoryToken>()) { $0.formUnion($1.selection.categoryTokens) }
             let webs = hitLimits.reduce(into: Set<WebDomainToken>()) { $0.formUnion($1.selection.webDomainTokens) }
             limitShield.shield.applications = apps.isEmpty ? nil : apps
             limitShield.shield.applicationCategories = cats.isEmpty ? nil : .specific(cats)
+            limitShield.shield.webDomainCategories = cats.isEmpty ? nil : .specific(cats)
             limitShield.shield.webDomains = webs.isEmpty ? nil : webs
         } else { limitShield.clearAllSettings() }
-        let activeRules = state.activeBlockingSchedules(at: now).filter { $0.activityName != endingSchedule }
-        if AuthorizationCenter.shared.authorizationStatus == .approved && !activeRules.isEmpty && !openAll {
+        // 古い予定の終了コールバックが遅れて来ても、保存済みの時刻・曜日を基準にする。
+        let activeRules = state.activeBlockingSchedules(at: now)
+        if !activeRules.isEmpty && !openAll {
             let applications = activeRules.reduce(into: Set<ApplicationToken>()) { $0.formUnion($1.selection.applicationTokens) }.subtracting(openTokens)
             let categories = activeRules.reduce(into: Set<ActivityCategoryToken>()) { $0.formUnion($1.selection.categoryTokens) }
             let websites = activeRules.reduce(into: Set<WebDomainToken>()) { $0.formUnion($1.selection.webDomainTokens) }
@@ -343,10 +345,10 @@ enum StudyDisk {
             scheduledShield.shield.webDomainCategories = categories.isEmpty ? nil : .specific(categories)
             scheduledShield.shield.webDomains = websites.isEmpty ? nil : websites
         } else { scheduledShield.clearAllSettings() }
-        guard state.restrictions, AuthorizationCenter.shared.authorizationStatus == .approved else {
+        guard state.restrictions else {
             shield.clearAllSettings(); return
         }
-        let phase = state.phase(at: Date())
+        let phase = state.phase(at: now)
         guard phase != "idle", !(phase == "rest" && state.freeRest), !openAll else {
             shield.clearAllSettings(); return
         }

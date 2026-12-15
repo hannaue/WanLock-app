@@ -43,7 +43,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
             RootView().environmentObject(model)
                 .tint(Color.themeAccent).foregroundStyle(Color.wanText)
                 .onChange(of: scene) { _, phase in
-                    if phase == .active { model.refresh(); model.greetDog(); OpenCounter.record("wanlock"); Task { await CloudBackup.shared.restoreIfNeeded(into: model) } }
+                    if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); OpenCounter.record("wanlock"); Task { await CloudBackup.shared.restoreIfNeeded(into: model) } }
                     // 閉じるときは、すぐ iCloud にとっておく
                     if phase == .background { CloudBackup.shared.save(force: true) }
                 }

@@ -100,6 +100,7 @@ import AudioToolbox
             lastModified = StudyDisk.modified
             lastSchedules = Set(state.activeBlockingSchedules(at: Date()).map(\.id))
         }
+        let wasAuthorized = authorized
         authorized = AuthorizationCenter.shared.authorizationStatus == .approved
         do {
             var started: StudySession?
@@ -120,6 +121,7 @@ import AudioToolbox
                 started = StudyDisk.continueCycle(&$0, at: Date())
                 $0.settle(at: Date())
             }
+            if authorized && !wasAuthorized { restoreBlockingSchedules() }
             if let started { try? StudyDisk.monitor(started, restMinutes: state.restLength(cycle: started.cycle ?? 1)); Task { await notifications(for: started) } }
             AppIconController.shared.update(state); ThemeColors.save(state.timerColorHex); SocialModel.shared.push(state)
             CloudBackup.shared.save()
@@ -154,6 +156,7 @@ import AudioToolbox
         do {
             try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
             authorized = AuthorizationCenter.shared.authorizationStatus == .approved
+            refresh()
             restoreBlockingSchedules()
         } catch { self.error = "スクリーンタイムの許可を取得できませんでした。実機と配布権限の設定を確認してください。" }
     }
