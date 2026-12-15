@@ -14,6 +14,7 @@ struct OnboardingView: View {
             case 0: intro
             case 1: screenTime
             case 2: notifications
+            case 3: preferences
             default: finished
             }
         }
@@ -71,7 +72,7 @@ struct OnboardingView: View {
         VStack(spacing: 24) {
             progress(0.75)
             Text("通知をオンにしよう").font(.title.bold())
-            Text("ブロックの5分前や、休憩の終わりをお知らせします").font(.headline).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center)
+            Text("ブロックの5分前や、休憩の始まり・終わりをお知らせします").font(.headline).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center)
             HStack(spacing: 14) {
                 Image(systemName: "alarm").font(.largeTitle).foregroundStyle(model.timerTint)
                 Text("あと5分で Instagram がブロックされます").font(.headline)
@@ -88,6 +89,30 @@ struct OnboardingView: View {
             }
             Button("あとで") { addBlock = true }.foregroundStyle(Color.wanMuted)
         }.padding(24).foregroundStyle(Color.wanText).background(Color.focusBackground.ignoresSafeArea())
+    }
+
+    var preferences: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                progress(0.9)
+                DogFace(tint: model.timerTint, animated: true, expression: .lookUp)
+                    .frame(width: 110, height: 110).frame(maxWidth: .infinity)
+                Text("あなたに合うホームに").font(.largeTitle.bold())
+                Text("スマホを使う時間を減らす？ 勉強時間を積み重ねる？\n横にスクロールして、見たい内容を選んでください。")
+                    .foregroundStyle(Color.wanMuted)
+                HomeSummaryOptions()
+                Toggle("友達とのランキングを表示", isOn: Binding(
+                    get: { model.state.showsRanking },
+                    set: { value in model.save { $0.rankingEnabled = value } }))
+                    .tint(model.timerTint)
+                Text("ランキングなしでも、友達の記録は見られます。どちらも、あとから設定で変更できます。")
+                    .font(.footnote).foregroundStyle(Color.wanMuted)
+                bigButton("この内容で続ける") {
+                    model.save { $0.homeSummary = $0.selectedHomeSummary; $0.rankingEnabled = $0.showsRanking }
+                    step = 4
+                }
+            }.padding(24)
+        }.foregroundStyle(Color.wanText).background(Color.focusBackground.ignoresSafeArea())
     }
 
     // 最後: 完了

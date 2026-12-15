@@ -201,7 +201,11 @@ struct FriendsView: View {
                         MyShareCard(info: info)
                         if info.enabled && !info.autoShare { shareNowButton }
                         if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
-                        // ランキングは出さない(くらべずに、おたがいの記録だけ見られるように)
+                        Toggle("今週のランキング", isOn: Binding(
+                            get: { model.state.showsRanking },
+                            set: { value in model.save { $0.rankingEnabled = value } }))
+                            .font(.headline).tint(model.timerTint)
+                        if model.state.showsRanking { ranking }
                         timeline
                     }.padding(20)
                 }

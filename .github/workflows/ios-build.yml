@@ -4,6 +4,13 @@ name: iOS Build
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Tsumilog/**'
+      - 'TsumilogMonitor/**'
+      - 'tools/**'
+      - 'tests/**'
+      - '.github/workflows/ios-build.yml'
 
 permissions:
   contents: read
@@ -27,7 +34,17 @@ jobs:
       - name: Generate Xcode project
         run: python3 tools/genproj.py
 
+      - name: Check records, preferences, and timer notifications
+        run: |
+          python3 tools/test_ledger.py
+          python3 tools/test_widget.py
+          python3 tools/test_schedules.py
+          python3 tools/test_icon_mood.py
+          python3 tools/test_preferences.py
+          python3 tools/test_blocking.py
+
       - name: Build (unsigned, iOS device)
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodebuild \

@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 TEAM=os.environ.get('TEAM_ID','')
 BUILD=os.environ.get('BUILD_NUMBER','1')
 VERSION=os.environ.get('MARKETING_VERSION','1.0')
-for dest,names in [('TsumilogMonitor',['Shared.swift','WidgetData.swift']),('TsumilogReport',['UsageDashboard.swift','GreenTheme.swift','AppleChart.swift']),('TsumilogWidgets',['WidgetData.swift','DogFace.swift','DogSpec.swift','TimerColor.swift','IconMood.swift','GreenTheme.swift','AppleChart.swift']),('TsumilogShield',['Shared.swift','WidgetData.swift','DogFace.swift','DogSpec.swift','IconMood.swift']),('TsumilogShieldAction',['Shared.swift','WidgetData.swift'])]:
+for dest,names in [('TsumilogMonitor',['Shared.swift','WidgetData.swift','TimerNotifications.swift']),('TsumilogReport',['UsageDashboard.swift','GreenTheme.swift','AppleChart.swift']),('TsumilogWidgets',['WidgetData.swift','DogFace.swift','DogSpec.swift','TimerColor.swift','IconMood.swift','GreenTheme.swift','AppleChart.swift']),('TsumilogShield',['Shared.swift','WidgetData.swift','DogFace.swift','DogSpec.swift','IconMood.swift']),('TsumilogShieldAction',['Shared.swift','WidgetData.swift'])]:
  for name in names: shutil.copyfile(ROOT/'Tsumilog'/name,ROOT/dest/name)
 preview = (ROOT/'TsumilogWidgets/Widgets.swift').read_text().split('@main struct TsumilogWidgets')[0]
 (ROOT/'Tsumilog/WidgetPreview.swift').write_text('#if DEBUG\n'+preview+"""
