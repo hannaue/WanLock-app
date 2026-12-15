@@ -163,6 +163,7 @@ struct FriendsView: View {
     @EnvironmentObject var model: StudyModel
     @ObservedObject var social = SocialModel.shared
     @State private var tab = 0
+    @State private var rankingDay = false
     @State private var adding = false
     @State private var codeText = ""
     @State private var addMessage: String?
@@ -201,11 +202,14 @@ struct FriendsView: View {
                         MyShareCard(info: info)
                         if info.enabled && !info.autoShare { shareNowButton }
                         if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
-                        Toggle("今週のランキング", isOn: Binding(
-                            get: { model.state.showsRanking },
-                            set: { value in model.save { $0.rankingEnabled = value } }))
-                            .font(.headline).tint(model.timerTint)
-                        if model.state.showsRanking { ranking }
+                        if model.state.showsRanking {
+                            Text("ランキング").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                            Picker("ランキングの期間", selection: $rankingDay) {
+                                Text("Day").tag(true)
+                                Text("Week").tag(false)
+                            }.pickerStyle(.segmented)
+                            ranking
+                        }
                         timeline
                     }.padding(20)
                 }
@@ -295,7 +299,11 @@ struct FriendsView: View {
         }
     }
     var ranking: some View {
-        let people = visibleCodes.compactMap { social.profiles[$0] }.sorted { $0.week > $1.week }
+        let people = visibleCodes.compactMap { social.profiles[$0] }.sorted {
+            let a = rankingDay ? $0.today : $0.week
+            let b = rankingDay ? $1.today : $1.week
+            return a == b ? $0.code < $1.code : a > b
+        }
         return VStack(spacing: 0) {
             ForEach(Array(people.enumerated()), id: \.element.code) { i, p in
                 HStack(spacing: 14) {
@@ -306,7 +314,7 @@ struct FriendsView: View {
                         (Text(Image(systemName: "flame")) + Text(" \(p.streak)日連続")).font(.caption).foregroundStyle(Color.wanMuted)
                     }
                     Spacer()
-                    Text(timeLabel(p.week)).font(.title3.bold().monospacedDigit())
+                    Text(timeLabel(rankingDay ? p.today : p.week)).font(.title3.bold().monospacedDigit())
                 }.padding(.horizontal, 18).padding(.vertical, 12).contentShape(Rectangle()).onTapGesture { detail = p }
                 if i < people.count - 1 { Divider().padding(.leading, 66) }
             }

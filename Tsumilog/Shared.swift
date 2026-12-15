@@ -26,14 +26,16 @@ struct StudySession: Codable {
     var cycle: Int?
     /// 一時停止した時刻(止めているあいだは時間が進まない)
     var pausedAt: Date?
+    var notificationSeriesID: UUID?
+    var notificationSeries: UUID { notificationSeriesID ?? id }
     /// 過ぎた時刻を「1秒後」にずらして通知しない。一時停止・数え上げ中も通知しない。
     func notificationBoundaries(at now: Date) -> [TimerNotificationBoundary] {
         guard countUp != true, pausedAt == nil else { return [] }
         var boundaries: [TimerNotificationBoundary] = []
         if focusFinished != true && focusEnd > now && restEnd > focusEnd {
-            boundaries.append(.init(id: "focus-end", date: focusEnd))
+            boundaries.append(.init(id: "focus-end", date: focusEnd, seriesID: notificationSeries))
         }
-        if restEnd > now { boundaries.append(.init(id: "rest-end", date: restEnd)) }
+        if restEnd > now { boundaries.append(.init(id: "rest-end", date: restEnd, seriesID: notificationSeries)) }
         return boundaries
     }
     func remainingFraction(at now: Date) -> Double {
@@ -48,6 +50,8 @@ struct StudySession: Codable {
 struct TimerNotificationBoundary: Equatable {
     var id: String
     var date: Date
+    var seriesID: UUID? = nil
+    var requestIdentifier: String { "wanlock.timer.\(seriesID?.uuidString ?? "legacy").\(id).\(Int(date.timeIntervalSince1970))" }
 }
 struct BlockingSchedule: Codable, Identifiable {
     var id = UUID()
@@ -72,11 +76,13 @@ struct BlockingSchedule: Codable, Identifiable {
     }
 }
 enum HomeSummary: String, Codable, CaseIterable, Identifiable {
-    case study, screenTime
+    case study, screenTime, both
     var id: String { rawValue }
-    var title: String { self == .study ? "今週の勉強時間" : "スクリーンタイム" }
-    var detail: String { self == .study ? "勉強した時間を積み重ねたい" : "スマホの使いすぎを減らしたい" }
-    var symbol: String { self == .study ? "chart.bar" : "hourglass" }
+    var title: String { self == .both ? "両方" : self == .study ? "勉強時間のグラフ" : "スクリーンタイム" }
+    var detail: String { self == .both ? "スマホの使用時間と勉強時間を両方見る" : self == .study ? "今週、何時間勉強したかを見る" : "スマホを使った時間を見る" }
+    var symbol: String { self == .both ? "square.grid.2x2" : self == .study ? "chart.bar" : "hourglass" }
+    var showsStudy: Bool { self != .screenTime }
+    var showsScreenTime: Bool { self != .study }
 }
 struct StudyState: Codable {
     var records: [StudyRecord] = []
@@ -124,8 +130,11 @@ struct StudyState: Codable {
     var onboarded: Bool?
     /// 古い記録は、これまでどおり勉強時間・ランキングなしで開く。
     var homeSummary: HomeSummary?
+    var homeChoiceConfirmed: Bool?
+    var alarmSound: Bool?
     var rankingEnabled: Bool?
     var selectedHomeSummary: HomeSummary { homeSummary ?? .study }
+    var needsHomeChoice: Bool { homeChoiceConfirmed != true }
     var showsRanking: Bool { rankingEnabled == true }
     /// 「集中中はすべてのアプリをブロック(使うアプリだけ自分で選ぶ)」に切り替えたか
     var blockAllDefault: Bool?
@@ -401,7 +410,8 @@ extension StudyDisk {
     static func continueCycle(_ state: inout StudyState, at now: Date) -> StudySession? {
         guard state.autoRun == true, state.countUp != true, let active = state.session, now >= active.restEnd, now.timeIntervalSince(active.restEnd) < 120 else { return nil }
         state.settle(at: now)
-        let next = state.makeSession(at: active.restEnd, cycle: (active.cycle ?? 1) + 1)
+        var next = state.makeSession(at: active.restEnd, cycle: (active.cycle ?? 1) + 1)
+        next.notificationSeriesID = active.notificationSeries
         guard next.restEnd > now else { return nil }
         state.session = next
         return next

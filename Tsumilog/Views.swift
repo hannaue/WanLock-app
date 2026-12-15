@@ -10,14 +10,14 @@ struct CSVFile: FileDocument {
     init(configuration: ReadConfiguration) throws { text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self) }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data(("\u{FEFF}" + text).utf8)) }
 }
-/// 時間の表記はどこでも「01:05:12」(時:分:秒)
+/// タイマー以外の長さは「1時間5分」で統一。
 @MainActor func liveTimeLabel(_ seconds: Double, _ model: StudyModel) -> String {
     let focusing = model.state.session?.pausedAt == nil && model.state.phase(at: Date()) == "focus"
     return timeLabel(seconds, live: focusing)
 }
 func timeLabel(_ seconds: Double, live: Bool = false) -> String {
     let total = max(0, Int(seconds))
-    return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+    return "\(total / 3600)時間\(total / 60 % 60)分"
 }
 struct SettingsView: View {
     @Environment(\.dismiss) var dismiss

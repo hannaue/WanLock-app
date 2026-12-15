@@ -80,7 +80,6 @@ struct DayScroller: View {
             ZStack {
                 if hours > 0 { HeatDog(color: StudyHeat.color(hours: hours) ?? model.timerTint, hours: hours).frame(width: selectedCell ? 88 : 58, height: selectedCell ? 88 : 58) }
                 else if planned { StripedCircle(color: model.timerTint).frame(width: 40, height: 40) }
-                else if offset < 0 { HeatDog(color: StudyHeat.rest, hours: 0).frame(width: selectedCell ? 88 : 58, height: selectedCell ? 88 : 58) }
                 else { Circle().fill(Color.wanMuted.opacity(0.18)).frame(width: 8, height: 8) }
             }.frame(height: 94, alignment: .center)
             .animation(.snappy, value: selectedCell)

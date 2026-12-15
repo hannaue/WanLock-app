@@ -98,17 +98,13 @@ struct OnboardingView: View {
                 DogFace(tint: model.timerTint, animated: true, expression: .lookUp)
                     .frame(width: 110, height: 110).frame(maxWidth: .infinity)
                 Text("あなたに合うホームに").font(.largeTitle.bold())
-                Text("スマホを使う時間を減らす？ 勉強時間を積み重ねる？\n横にスクロールして、見たい内容を選んでください。")
+                Text("スクリーンタイム、勉強時間のグラフ、それとも両方？\nホームに表示したい内容を選んでください。")
                     .foregroundStyle(Color.wanMuted)
                 HomeSummaryOptions()
-                Toggle("友達とのランキングを表示", isOn: Binding(
-                    get: { model.state.showsRanking },
-                    set: { value in model.save { $0.rankingEnabled = value } }))
-                    .tint(model.timerTint)
-                Text("ランキングなしでも、友達の記録は見られます。どちらも、あとから設定で変更できます。")
+                Text("選んだあとは、この画面は表示しません。あとから設定で変更できます。")
                     .font(.footnote).foregroundStyle(Color.wanMuted)
                 bigButton("この内容で続ける") {
-                    model.save { $0.homeSummary = $0.selectedHomeSummary; $0.rankingEnabled = $0.showsRanking }
+                    model.save { $0.homeSummary = $0.selectedHomeSummary; $0.homeChoiceConfirmed = true }
                     step = 4
                 }
             }.padding(24)

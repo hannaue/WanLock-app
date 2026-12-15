@@ -35,7 +35,7 @@ struct StudyWidgetView: View {
     var weekDays: [WidgetStudyDay] { entry.data.weeklyDays(containing: entry.date, asOf: entry.date) }
     func duration(_ seconds: Double) -> String {
         let total = max(0, Int(seconds))
-        return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+        return "\(total / 3600)時間\(total / 60 % 60)分"
     }
     var body: some View {
         let calendar = Calendar.current

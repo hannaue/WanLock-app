@@ -4,24 +4,23 @@ import SwiftUI
 struct HomeSummaryOptions: View {
     @EnvironmentObject var model: StudyModel
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 12) {
+        VStack(spacing: 12) {
                 ForEach(HomeSummary.allCases) { option in
                     let selected = model.state.selectedHomeSummary == option
                     Button {
                         model.save { $0.homeSummary = option }
                     } label: {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Image(systemName: option.symbol).font(.title2)
-                                Spacer()
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        HStack(spacing: 14) {
+                            Image(systemName: option.symbol).font(.title2).frame(width: 32)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(option.title).font(.headline)
+                                Text(option.detail).font(.subheadline).foregroundStyle(Color.wanMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            Text(option.title).font(.headline)
-                            Text(option.detail).font(.subheadline).foregroundStyle(Color.wanMuted)
-                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         }
-                        .foregroundStyle(Color.wanText).padding(18).frame(width: 230, alignment: .leading)
+                        .foregroundStyle(Color.wanText).padding(18).frame(maxWidth: .infinity, alignment: .leading)
                         .background(selected ? model.timerTint.opacity(0.14) : Color.focusCard, in: RoundedRectangle(cornerRadius: 24))
                         .overlay(RoundedRectangle(cornerRadius: 24).stroke(selected ? model.timerTint : Color(UIColor.systemGray4), lineWidth: selected ? 2 : 1))
                     }
@@ -29,9 +28,30 @@ struct HomeSummaryOptions: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("home-summary-" + option.rawValue)
                 }
-            }.padding(3)
-        }
-        .scrollIndicators(.hidden)
+        }.padding(3)
+    }
+}
+
+/// 初回だけ聞き、選んだ後はホームに選択肢を残さない。
+struct HomeChoiceView: View {
+    @EnvironmentObject var model: StudyModel
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Text("ホームに何を表示しますか？").font(.largeTitle.bold())
+                Text("片方だけでも、両方でも。見たい内容を選んでください。")
+                    .foregroundStyle(Color.wanMuted)
+                HomeSummaryOptions()
+                Text("選んだあとは、この画面は表示しません。あとから設定で変更できます。")
+                    .font(.footnote).foregroundStyle(Color.wanMuted)
+                Button {
+                    model.save { $0.homeSummary = $0.selectedHomeSummary; $0.homeChoiceConfirmed = true }
+                } label: {
+                    Text("この内容でホームを開く").font(.headline).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 60).background(model.timerTint, in: Capsule())
+                }
+            }.padding(24)
+        }.foregroundStyle(Color.wanText).background(Color.focusBackground.ignoresSafeArea())
     }
 }
 

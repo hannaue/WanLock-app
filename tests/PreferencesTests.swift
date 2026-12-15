@@ -26,7 +26,7 @@ for summary in HomeSummary.allCases {
 let start = ISO8601DateFormatter().date(from: "2026-12-14T23:50:00Z")!
 let session = StudySession(start: start, focusEnd: start.addingTimeInterval(1500), restEnd: start.addingTimeInterval(1800), subject: "数学")
 let requests = TimerNotifications.requests(for: session, sound: false, vibration: true, autoRun: false, now: start)
-expect(requests.map(\.identifier) == ["focus-end", "rest-end"], "Schedules both rest boundaries")
+expect(requests.map(\.identifier) == session.notificationBoundaries(at: start).map(\.requestIdentifier), "Schedules both rest boundaries with distinct identifiers")
 expect(requests.allSatisfy { $0.content.sound != nil }, "Vibration-only preference still enables system notification haptics")
 expect((requests[0].trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval == 1500, "Rest-start alert uses the exact focus deadline")
 expect(TimerNotifications.requests(for: session, sound: false, vibration: false, autoRun: false, now: start).allSatisfy { $0.content.sound == nil }, "Turning off both feedback options produces silent visual notifications")
@@ -54,3 +54,31 @@ live.session?.pausedAt = start.addingTimeInterval(300)
 expect(studySeconds(visibleRecords(live, now: now), in: week) == 900, "Weekly total stops accumulating while paused")
 live.session = nil; live.records = []
 expect(studySeconds(visibleRecords(live, now: now), in: week) == 0, "New install has a zero weekly total")
+
+var choice = StudyState()
+expect(choice.needsHomeChoice, "Ask for the home choice once after installation or upgrade")
+choice.homeSummary = .both; choice.homeChoiceConfirmed = true
+let savedChoice = try JSONDecoder().decode(StudyState.self, from: JSONEncoder().encode(choice))
+expect(!savedChoice.needsHomeChoice && savedChoice.selectedHomeSummary.showsStudy && savedChoice.selectedHomeSummary.showsScreenTime, "Both summaries persist without showing the question again")
+expect(!HomeSummary.study.showsScreenTime && !HomeSummary.screenTime.showsStudy, "Single-summary choices hide the other summary")
+
+var repeating = StudyState(); repeating.autoRun = true; repeating.focusMinutes = 25; repeating.restMinutes = 5; repeating.longBreakMinutes = 15
+let planned = TimerNotifications.plan(for: session, state: repeating, now: start)
+expect(planned.count == 40 && Set(planned.map(\.requestIdentifier)).count == 40, "Repeated sessions are queued ahead with unique identifiers and a bounded queue")
+var advanced = next; advanced.notificationSeriesID = session.notificationSeries; advanced.cycle = 2
+let afterTransition = TimerNotifications.plan(for: advanced, state: repeating, now: session.restEnd)
+expect(afterTransition[0].requestIdentifier == planned[2].requestIdentifier, "App and monitor share the same identifiers for the next cycle")
+expect(!afterTransition.map(\.requestIdentifier).contains(planned[1].requestIdentifier), "Next-cycle scheduling does not overwrite the previous rest-end request")
+expect(planned[7].date.timeIntervalSince(planned[6].date) == 900, "Fourth cycle uses the configured long break")
+expect(TimerNotifications.plan(for: paused, state: repeating, now: start).isEmpty, "Paused timers never schedule future-cycle notices")
+expect(TimerNotifications.plan(for: countUp, state: repeating, now: start).isEmpty, "Stopwatch never creates rest alarms")
+expect(TimerNotifications.plan(for: session, state: repeating, now: start, limit: 4).count == 4, "Notification budget is honored")
+var other = session; other.id = UUID()
+expect(other.notificationBoundaries(at: start)[0].requestIdentifier != planned[0].requestIdentifier, "New timer sessions cannot collide with old sessions")
+expect(TimerNotifications.alarmID(planned[0].requestIdentifier) == TimerNotifications.alarmID(planned[0].requestIdentifier), "Alarm identifiers stay stable across processes")
+expect(TimerNotifications.alarmID(planned[0].requestIdentifier) != TimerNotifications.alarmID(planned[1].requestIdentifier), "Focus and rest alarms use different system identifiers")
+var pendingByID = Dictionary(uniqueKeysWithValues: requests.map { ($0.identifier, $0) })
+for request in TimerNotifications.requests(for: advanced, sound: true, vibration: true, autoRun: true, now: session.restEnd, state: repeating) { pendingByID[request.identifier] = request }
+expect(pendingByID[requests[1].identifier]?.content.userInfo["wanlockDeadline"] as? Double == session.restEnd.timeIntervalSince1970, "Scheduling the next cycle leaves the due rest-end alert intact")
+expect(timeLabel(3900) == "1時間5分" && timeLabel(0) == "0時間0分", "Non-timer durations use Japanese hours and minutes")
+expect(clockText(65, hours: false) == "01:05" && clockText(3900, hours: false) == "65:00", "Timer readout stays minutes and seconds even above an hour")

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// その日の集中時間でワンちゃんの大きさを決める(30分〜12時間)
 enum DogSize {
-    static let steps: [(Double, String)] = [(0.5, "30m"), (1, "1h"), (3, "3h"), (6, "6h"), (8, "8h"), (10, "10h"), (12, "12h")]
+    static let steps: [(Double, String)] = [(0.5, "30分"), (1, "1時間"), (3, "3時間"), (6, "6時間"), (8, "8時間"), (10, "10時間"), (12, "12時間")]
     static func scale(hours: Double) -> CGFloat? {
         guard let i = steps.lastIndex(where: { hours >= $0.0 }) else { return nil }
         return 0.55 + CGFloat(i) * 0.13
@@ -191,10 +191,9 @@ enum StudyHeat {
     static let rest = Color(red: 0xE2 / 255.0, green: 0xEA / 255.0, blue: 0xF1 / 255.0)
     /// カレンダーの1日の色: 勉強した日は虹色、勉強しなかったすぎた日は灰色、今日とこれからの日は nil
     static func dayColor(hours: Double, on day: Date) -> Color? {
-        if let c = color(hours: hours) { return c }
-        return day < Calendar.current.startOfDay(for: Date()) ? rest : nil
+        return color(hours: hours)
     }
-    static let labels: [(Double, String)] = [(0.5, "30分"), (2, "2h"), (4, "4h"), (6, "6h"), (8, "8h"), (10, "10h+")]
+    static let labels: [(Double, String)] = [(0.5, "30分"), (2, "2時間"), (4, "4時間"), (6, "6時間"), (8, "8時間"), (10, "10時間+")]
     static let legendStart = 0.5
     static let legendEnd = 10.0
     /// 少しでも勉強した日は色をつける(しなかった日は nil)。
