@@ -34,8 +34,6 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     }
     private func make(_ name: String?) -> ShieldConfiguration {
         let now = Date()
-        let current = state()
-        let locked = current.map { $0.lockout == true && $0.phase(at: now) == "focus" } ?? false
         let quote = Quotes.of(day: now)
         let color = theme()
         let title = name.map { "\($0) はブロック中" } ?? "ブロック中"
@@ -44,10 +42,10 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             backgroundColor: UIColor(red: 0.01, green: 0.03, blue: 0.08, alpha: 0.92),
             icon: dog(color),
             title: .init(text: title, color: .white),
-            subtitle: .init(text: "「\(quote.0)」\n\n" + (locked ? "ロックアウト中は解除できません" : "どうしても使うときは、下のボタンから"), color: UIColor(white: 0.8, alpha: 1)),
-            primaryButtonLabel: .init(text: "とじる", color: .white),
+            subtitle: .init(text: "「\(quote.0)」\n\n設定した制限が終わるまで、集中を続けましょう。", color: UIColor(white: 0.8, alpha: 1)),
+            primaryButtonLabel: .init(text: "閉じる", color: .white),
             primaryButtonBackgroundColor: color,
-            secondaryButtonLabel: locked ? nil : .init(text: "ちょっとだけ使う", color: UIColor(white: 0.7, alpha: 1)))
+            secondaryButtonLabel: nil)
     }
     override func configuration(shielding application: Application) -> ShieldConfiguration { make(application.localizedDisplayName) }
     override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration { make(application.localizedDisplayName) }

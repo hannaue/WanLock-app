@@ -42,6 +42,7 @@ jobs:
           python3 tools/test_icon_mood.py
           python3 tools/test_preferences.py
           python3 tools/test_blocking.py
+          python3 tools/test_memo_sharing.py
 
       - name: Build (unsigned, iOS device)
         if: ${{ !cancelled() }}

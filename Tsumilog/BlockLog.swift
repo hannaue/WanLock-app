@@ -168,7 +168,7 @@ struct BlockLogInfo: View {
             Text("ブロックの記録").font(.title2.bold()).padding(.top, 28)
             Label("ブロックした日: 時間帯ブロックや集中でアプリをブロックした日", systemImage: "paperplane")
             Label("パーフェクト: ブロックを一度も解除しなかった日", systemImage: "checkmark.circle")
-            Label("解除: ブロック画面から「ちょっとだけ使う」をした回数", systemImage: "lock.open")
+            Label("解除: 過去にブロックを一時解除した回数", systemImage: "lock.open")
             Label("カレンダー: 解除しなかった日は ふつう、解除した日は すねる 顔", systemImage: "calendar")
             Spacer()
             Button("閉じる") { dismiss() }.font(.headline).frame(maxWidth: .infinity).padding(.bottom, 16)

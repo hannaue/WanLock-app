@@ -176,14 +176,12 @@ struct FriendsView: View {
     var visibleCodes: [String] { info.map { [$0.code] + $0.friends.filter { !$0.isEmpty && !(info?.blocked.contains($0) ?? false) } } ?? [] }
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("友達").font(.largeTitle.bold())
-                Spacer()
+            PageHeader("友達") {
                 if info != nil {
                     Button { list = true } label: { Image(systemName: "person.2").font(.title3).frame(width: 50, height: 50).liquidGlass(Circle()) }.accessibilityLabel("友達の一覧")
                     Button { codeText = ""; adding = true } label: { Image(systemName: "person.badge.plus").font(.title3).frame(width: 50, height: 50).liquidGlass(Circle()) }.accessibilityLabel("友達を追加")
                 }
-            }.foregroundStyle(Color.wanText).padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+            }
             if let info {
                 Group {
                     if model.state.showsRanking {

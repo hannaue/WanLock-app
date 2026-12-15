@@ -79,10 +79,7 @@ struct QuickBlockView: View {
     @State private var info = false
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                // 上の文字はいつも「すぐ集中」で、大きさと場所はほかのタブと同じ(状態が変わっても動かない)
-                Text("すぐ集中").font(.largeTitle.bold()).foregroundStyle(Color.wanText).lineLimit(1)
-                Spacer()
+            PageHeader("すぐ集中") {
                 Button { noise = true } label: {
                     Image(systemName: model.state.noise.flatMap(NoiseKind.init(rawValue:)).map { $0 == .off ? "headphones" : $0.symbol } ?? "headphones")
                         .font(.title3.bold()).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
@@ -91,7 +88,7 @@ struct QuickBlockView: View {
                 Button { settings = true } label: {
                     Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
                 }.accessibilityLabel("集中の設定").disabled(model.state.session != nil).opacity(model.state.session == nil ? 1 : 0)
-            }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+            }
             Picker("タイマーの種類", selection: Binding(get: { model.state.countUp == true }, set: { value in model.save { $0.countUp = value }; model.settingsChanged() })) {
                 Text("カウントダウン").tag(false)
                 Text("ストップウォッチ").tag(true)
