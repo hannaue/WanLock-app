@@ -33,6 +33,7 @@ enum MemoSharingPresentation: Identifiable {
     private let container = CKContainer(identifier: SocialModel.containerID)
     private var account: String?
     private var cacheLoaded = false
+    private var recoveredOwnedShares = false
     private var accepting: Set<String> = []
     private var owned: Set<UUID> = []
     private var pendingDeletes: Set<UUID> = []
@@ -60,6 +61,7 @@ enum MemoSharingPresentation: Identifiable {
         if account != current {
             account = current
             cacheLoaded = false
+            recoveredOwnedShares = false
             owned = Set((UserDefaults.standard.stringArray(forKey: stateKey("owned")) ?? []).compactMap(UUID.init(uuidString:)))
             pendingDeletes = Set((UserDefaults.standard.stringArray(forKey: stateKey("deletes")) ?? []).compactMap(UUID.init(uuidString:)))
             received = []
@@ -158,6 +160,7 @@ enum MemoSharingPresentation: Identifiable {
         defer { refreshing = false }
         do {
             try await checkAccount()
+            await recoverOwnedShares()
             await retryDeletions()
             let database = container.sharedCloudDatabase
             let zones = try await database.allRecordZones().filter { $0.zoneID.zoneName == Self.zoneName }
@@ -180,6 +183,20 @@ enum MemoSharingPresentation: Identifiable {
             }
             received = next.sorted { $0.page.updated > $1.page.updated }; saveReceived()
         } catch { if showErrors { problem = message(for: error, action: "共有メモの更新") } }
+    }
+    /// 再インストール後も、元のメモを削除すると共有を取り消せるようにする。
+    private func recoverOwnedShares() async {
+        guard !recoveredOwnedShares else { return }
+        do {
+            let records = try await Self.records(in: zoneID, database: container.privateCloudDatabase)
+            for record in records where record.recordType == "Backup" && record.share != nil && record.recordID.recordName.hasPrefix("memo-") {
+                if let id = UUID(uuidString: String(record.recordID.recordName.dropFirst(5))) { owned.insert(id) }
+            }
+            recoveredOwnedShares = true
+            saveOwned()
+        } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
+            recoveredOwnedShares = true
+        } catch { }
     }
     private static func senderName(_ identity: CKUserIdentity) -> String {
         guard let name = identity.nameComponents else { return "友達" }
