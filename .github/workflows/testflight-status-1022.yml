@@ -22,42 +22,27 @@ jobs:
           echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/status-key.p8"
           export ASC_KEY_PATH="$RUNNER_TEMP/status-key.p8"
           python3 -u - <<'PY'
-          import json, os, sys, time
-          from pathlib import Path
+          import json, sys
           sys.path.insert(0, "tools")
           from apple_setup import api, load_config
           conf = load_config()
           apps = api(conf, "GET", "/apps?filter[bundleId]=com.wanlock.app&fields[apps]=bundleId&limit=2").get("data", [])
-          if len(apps) != 1:
-              sys.exit("WanLock app could not be identified")
+          assert len(apps) == 1
           app_id = apps[0]["id"]
-          last = None
-          for attempt in range(80):
-              result = api(conf, "GET", f"/builds?filter[app]={app_id}&filter[version]=1022&include=buildBetaDetail,betaGroups&limit=5")
-              builds = [b for b in result.get("data", []) if b["attributes"]["version"] == "1022"]
+          groups = api(conf, "GET", f"/betaGroups?filter[app]={app_id}&fields[betaGroups]=isInternalGroup,hasAccessToAllBuilds&limit=200").get("data", [])
+          print("APP_GROUPS " + json.dumps([{"id": g["id"], **g["attributes"]} for g in groups]), flush=True)
+          for version in ("1021", "1022"):
+              result = api(conf, "GET", f"/builds?filter[app]={app_id}&filter[version]={version}&include=buildBetaDetail,betaGroups&limit=5")
+              builds = [b for b in result.get("data", []) if b["attributes"]["version"] == version]
               if not builds:
-                  status = {"build": "1022", "processing": "WAITING_FOR_UPLOAD"}
-              else:
-                  build = builds[0]
-                  details = [v for v in result.get("included", []) if v["type"] == "buildBetaDetails"]
-                  groups = [v for v in result.get("included", []) if v["type"] == "betaGroups"]
-                  detail = details[0]["attributes"] if details else {}
-                  status = {"build": "1022", "processing": build["attributes"]["processingState"],
-                            "internal": detail.get("internalBuildState"), "external": detail.get("externalBuildState"),
-                            "beta_group_count": len(groups)}
-              if status != last:
-                  print(json.dumps(status), flush=True)
-                  last = status
-              if status["processing"] in ("FAILED", "INVALID"):
-                  sys.exit("Apple rejected build processing")
-              if status["processing"] == "VALID":
-                  Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
-                      "# WanLock 1.0 (1022)\n\n" + json.dumps(status, indent=2) + "\n")
-                  print("APPLE_PROCESSING_COMPLETE", flush=True)
-                  break
-              time.sleep(30)
-          else:
-              sys.exit("Apple processing has not finished within 40 minutes")
+                  print("BUILD_NOT_FOUND " + version, flush=True)
+                  continue
+              build = builds[0]
+              related = api(conf, "GET", f"/builds/{build['id']}/relationships/buildBetaDetail").get("data")
+              detail = api(conf, "GET", f"/buildBetaDetails/{related['id']}").get("data", {}).get("attributes", {}) if related else {}
+              print("BUILD_STATUS " + json.dumps({"version": version, "id": build["id"], "processing": build["attributes"]["processingState"],
+                    "detail": detail, "group_relationship": build.get("relationships", {}).get("betaGroups", {}).get("data"),
+                    "included_types": [v["type"] for v in result.get("included", [])]}), flush=True)
           PY
       - name: Remove temporary API key
         if: always()
