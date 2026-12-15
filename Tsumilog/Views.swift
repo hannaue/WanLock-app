@@ -74,18 +74,20 @@ struct SettingsView: View {
                 Text("オンにすると、ホーム画面のアイコンも勉強中・休憩中・夜などに合わせて変わります。変わるたびにiOSの通知が表示されます。アプリの中のワンちゃんは、オフでも表情が変わります。")
             }
             Section {
+                ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(["#03ABFF", "#FF7EB6", "#3DBB78", "#FF9F2E", "#9B7BFF", "#F2C200"], id: \.self) { hex in
-                        let selected = (model.state.timerColorHex ?? "#03ABFF").uppercased() == hex
-                        Button { model.save { $0.timerColorHex = hex == "#03ABFF" ? nil : hex } } label: {
+                    ForEach(["#039BE5", "#7986CB", "#3F51B5", "#8E24AA", "#E67C73", "#D50000", "#F4511E", "#F6BF26", "#33B679", "#0B8043", "#616161"], id: \.self) { hex in
+                        let selected = (model.state.timerColorHex ?? "#039BE5").uppercased() == hex
+                        Button { model.save { $0.timerColorHex = hex == "#039BE5" ? nil : hex } } label: {
                             Circle().fill(selectedTimerColor(hex, dark: false)).frame(width: 34, height: 34)
                                 .overlay(Circle().stroke(Color.primary.opacity(selected ? 0.8 : 0), lineWidth: 3).padding(-4))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(hex == "#03ABFF" ? "青(標準)" : hex)
+                        .accessibilityLabel(hex == "#039BE5" ? "青(標準)" : hex)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(4)
+                }
                 ColorPicker("ほかの色を選ぶ", selection: Binding(get: { model.timerTint }, set: { value in model.save { $0.timerColorHex = timerColorHex(value) } }), supportsOpacity: false)
                 if model.state.timerColorHex != nil { Button("標準(青)に戻す") { model.save { $0.timerColorHex = nil } } }
             } header: { Text("テーマの色") } footer: {

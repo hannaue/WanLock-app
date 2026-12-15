@@ -372,7 +372,7 @@ struct StudyTag: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
     var colorHex: String
-    static let palette = ["#7CC4FF", "#F5A9D8", "#F6C98A", "#F2D35B", "#B8E39B", "#5ED0F0", "#5A5BD6", "#C9D1D9", "#FF9F8E", "#9B7BFF"]
+    static let palette = ["#039BE5", "#8E24AA", "#F4511E", "#F6BF26", "#33B679", "#0B8043", "#3F51B5", "#616161", "#E67C73", "#7986CB", "#D50000"]
     /// はじめから入っているタグ(学生と、それ以外)。色は名前ごとに決めておく
     static let studentDefaults: [(String, String)] = [
         ("課題", "#8CCBFF"), ("試験勉強", "#F5B8E8"), ("研究", "#F9D3A8"), ("授業の復習", "#F7D046"), ("インターン", "#C8F0A0"),
@@ -483,11 +483,15 @@ struct SocialInfo: Codable {
     /// 友達の記録へのリアクション(記録のID → ワンちゃんの表情)と、コメント
     var reactions: [String: String] = [:]
     var comments: [SocialComment] = []
-    init(code: String, name: String) { self.code = code; self.name = name }
+    static func displayName(_ name: String, code: String) -> String {
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+        return trimmed.isEmpty ? code : trimmed
+    }
+    init(code: String, name: String = "") { self.code = code; self.name = Self.displayName(name, code: code) }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         code = try c.decode(String.self, forKey: .code)
-        name = try c.decode(String.self, forKey: .name)
+        name = Self.displayName(try c.decodeIfPresent(String.self, forKey: .name) ?? "", code: code)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         autoShare = try c.decodeIfPresent(Bool.self, forKey: .autoShare) ?? false
         friends = try c.decodeIfPresent([String].self, forKey: .friends) ?? []

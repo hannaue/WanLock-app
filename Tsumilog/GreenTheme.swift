@@ -17,7 +17,7 @@ enum ThemeColors {
         if let hex, let v = UInt32(hex.replacingOccurrences(of: "#", with: ""), radix: 16), hex.replacingOccurrences(of: "#", with: "").count == 6 {
             return UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
         }
-        return UIColor(red: 0.012, green: 0.671, blue: 1.0, alpha: 1)
+        return UIColor(red: 3.0 / 255, green: 155.0 / 255, blue: 229.0 / 255, alpha: 1)
     }
 
     /// 色を白か黒に寄せる(amount 0〜1)

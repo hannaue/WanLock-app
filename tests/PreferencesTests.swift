@@ -82,3 +82,9 @@ for request in TimerNotifications.requests(for: advanced, sound: true, vibration
 expect(pendingByID[requests[1].identifier]?.content.userInfo["wanlockDeadline"] as? Double == session.restEnd.timeIntervalSince1970, "Scheduling the next cycle leaves the due rest-end alert intact")
 expect(timeLabel(3900) == "1時間5分" && timeLabel(0) == "0時間0分", "Non-timer durations use Japanese hours and minutes")
 expect(clockText(65, hours: false) == "01:05" && clockText(3900, hours: false) == "65:00", "Timer readout stays minutes and seconds even above an hour")
+
+let defaultSocial = SocialInfo(code: "ABC234")
+expect(defaultSocial.name == "ABC234", "Friend code is the default display name")
+expect(SocialInfo(code: "ABC234", name: "  ").name == "ABC234", "Blank names fall back to the friend code")
+let namedSocial = try JSONDecoder().decode(SocialInfo.self, from: JSONEncoder().encode(SocialInfo(code: "ABC234", name: " Hana ")))
+expect(namedSocial.name == "Hana" && namedSocial.code == "ABC234", "Edited display names persist without changing friend code")

@@ -547,13 +547,17 @@ struct MyShareCard: View {
     @EnvironmentObject var model: StudyModel
     let info: SocialInfo
     @State private var copied = false
+    @State private var editingName = false
+    @State private var name = ""
     var body: some View {
         let today = model.state.liveSeconds(on: Date())
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 DogFace(tint: model.timerTint, expression: today > 0 ? .lookUp : .normal).frame(width: 72, height: 72)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(info.name).font(.title3.bold())
+                    Button { name = info.name; editingName = true } label: {
+                        HStack { Text(info.name).font(.title3.bold()); Image(systemName: "pencil").font(.caption) }
+                    }.buttonStyle(.plain).accessibilityLabel("表示名を編集: " + info.name)
                     Text("今日 " + timeLabel(today)).font(.subheadline).foregroundStyle(Color.wanMuted)
                 }
                 Spacer()
@@ -584,6 +588,14 @@ struct MyShareCard: View {
         }
         .foregroundStyle(Color.wanText)
         .padding(18).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 26))
+        .alert("表示名を編集", isPresented: $editingName) {
+            TextField("表示名", text: $name)
+            Button("キャンセル", role: .cancel) {}
+            Button("保存") {
+                model.save { $0.social?.name = SocialInfo.displayName(name, code: info.code) }
+                SocialModel.shared.push(model.state, force: true, manual: true)
+            }
+        } message: { Text("20文字まで。空欄にすると友達コードが表示名になります。") }
     }
     @MainActor func shareImage(today: Double) -> Image? {
         let renderer = ImageRenderer(content: ShareCardImage(name: info.name, seconds: today, streak: model.state.studyStreak(at: Date())).environmentObject(model))
@@ -614,11 +626,10 @@ struct ShareCardImage: View {
     }
 }
 
-/// はじめて使うとき: 名前を決める
+/// はじめて使うとき: 友達コードを表示名にして始める
 struct SocialStart: View {
     @EnvironmentObject var model: StudyModel
     @ObservedObject var social = SocialModel.shared
-    @State private var name = ""
     @State private var working = false
     var body: some View {
         ScrollView {
@@ -626,22 +637,20 @@ struct SocialStart: View {
                 DogFace(tint: model.timerTint, animated: true, expression: .joy).frame(width: 130, height: 130).padding(.top, 30)
                 Text("友達といっしょにがんばろう").font(.title2.bold())
                 Text("友達コードでつながると、おたがいの勉強時間がワンちゃんの色と時間で見られます。いいねもできます。").multilineTextAlignment(.center).foregroundStyle(Color.wanMuted)
-                TextField("ニックネーム", text: $name).font(.title3).padding(16).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 16))
-                Text("友達に見えるのは、ニックネーム・勉強した時間・科目名だけです。本名は入れないでください。").font(.caption).foregroundStyle(Color.wanMuted)
+                Text("最初の表示名は友達コードです。あとから名前の横の鉛筆ボタンで変更できます。友達には表示名・勉強した時間・科目名が見えます。").font(.caption).foregroundStyle(Color.wanMuted)
                 if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(.red) }
                 Button {
                     working = true
                     Task {
                         defer { working = false }
                         guard await social.checkAccount() else { return }
-                        let nick = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
-                        model.save { $0.social = SocialInfo(code: SocialModel.newCode(), name: nick) }
+                        model.save { $0.social = SocialInfo(code: SocialModel.newCode()) }
                         social.push(model.state, force: true, manual: true)
                     }
                 } label: {
                     Text("はじめる").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 56)
-                        .background(model.timerTint.opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1), in: Capsule())
-                }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || working)
+                        .background(model.timerTint, in: Capsule())
+                }.disabled(working)
             }.padding(24).foregroundStyle(Color.wanText)
         }
     }
@@ -675,8 +684,7 @@ struct FriendListSheet: View {
                 Section {
                     TextField("ニックネーム", text: $rename)
                     Button("ニックネームを変える") {
-                        let nick = String(rename.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
-                        guard !nick.isEmpty else { return }
+                        let nick = SocialInfo.displayName(rename, code: model.state.social?.code ?? "")
                         model.save { $0.social?.name = nick }
                         social.push(model.state, force: true, manual: true)
                     }
