@@ -101,7 +101,7 @@ struct FriendProfile: Identifiable {
                 _ = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
                 profiles[social.code] = Self.profile(from: record)
             } catch {
-                problem = "記録を共有できませんでした(\(error.localizedDescription))"
+                problem = "記録を共有できませんでした。通信状況を確認し、少し待ってからもう一度お試しください。"
             }
         }
     }
@@ -173,18 +173,6 @@ struct FriendsView: View {
     @State private var commentText = ""
     @State private var detail: FriendProfile?
     var info: SocialInfo? { model.state.social }
-    /// 自分で選んだときだけ、今の記録を友達に送る
-    var shareNowButton: some View {
-        VStack(spacing: 6) {
-            Button { social.push(model.state, force: true, manual: true) } label: {
-                Label("今の記録を共有する", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 50).background(model.timerTint, in: Capsule())
-            }
-            if let updated = info.flatMap({ social.profiles[$0.code]?.updated }) {
-                Text("最後に共有: " + updated.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Color.wanMuted)
-            }
-        }
-    }
     var visibleCodes: [String] { info.map { [$0.code] + $0.friends.filter { !$0.isEmpty && !(info?.blocked.contains($0) ?? false) } } ?? [] }
     var body: some View {
         VStack(spacing: 0) {
@@ -200,13 +188,12 @@ struct FriendsView: View {
                 ScrollView {
                     VStack(spacing: 18) {
                         MyShareCard(info: info)
-                        if info.enabled && !info.autoShare { shareNowButton }
                         if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
                         if model.state.showsRanking {
                             Text("ランキング").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
                             Picker("ランキングの期間", selection: $rankingDay) {
-                                Text("Day").tag(true)
-                                Text("Week").tag(false)
+                                Text("日").tag(true)
+                                Text("週").tag(false)
                             }.pickerStyle(.segmented)
                             ranking
                         }
@@ -226,7 +213,7 @@ struct FriendsView: View {
             Button("キャンセル", role: .cancel) {}
         } message: { Text("友達の「友達」ページに出ているコードを入力してください。") }
         .alert("友達の追加", isPresented: Binding(get: { addMessage != nil }, set: { if !$0 { addMessage = nil } })) {
-            Button("OK") { addMessage = nil }
+            Button("確認") { addMessage = nil }
         } message: { Text(addMessage ?? "") }
         .sheet(isPresented: $list) { FriendListSheet() }
         .sheet(item: $detail) { p in FriendDetailSheet(profile: p) }
@@ -542,9 +529,10 @@ struct FriendDetailSheet: View {
     }
 }
 
-/// 自分のカード(コード・招待・今日の記録を画像でシェア)
+/// 自分のカード(コード・招待・今の記録を友達に共有)
 struct MyShareCard: View {
     @EnvironmentObject var model: StudyModel
+    @ObservedObject private var social = SocialModel.shared
     let info: SocialInfo
     @State private var copied = false
     @State private var editingName = false
@@ -578,12 +566,17 @@ struct MyShareCard: View {
                     Label("友達を招待", systemImage: "person.badge.plus").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(Color.themeAccent).liquidGlass(Capsule(), tint: Color.themeAccent)
                 }
-                if let image = shareImage(today: today) {
-                    ShareLink(item: image, preview: SharePreview("今日の勉強", image: image)) {
-                        Label("今日をシェア", systemImage: "square.and.arrow.up").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(Color.themeAccent).liquidGlass(Capsule(), tint: Color.themeAccent)
-                    }
+                Button { social.push(model.state, force: true, manual: true) } label: {
+                    Label("今の記録を共有する", systemImage: "square.and.arrow.up")
+                        .font(.subheadline.bold()).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(Color.themeAccent).liquidGlass(Capsule(), tint: Color.themeAccent)
                 }
+                .disabled(!info.enabled)
+            }
+            if let updated = social.profiles[info.code]?.updated {
+                Text("最後に共有: " + updated.formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: "ja_JP"))))
+                    .font(.caption).foregroundStyle(Color.wanMuted)
             }
         }
         .foregroundStyle(Color.wanText)
@@ -596,11 +589,6 @@ struct MyShareCard: View {
                 SocialModel.shared.push(model.state, force: true, manual: true)
             }
         } message: { Text("20文字まで。空欄にすると友達コードが表示名になります。") }
-    }
-    @MainActor func shareImage(today: Double) -> Image? {
-        let renderer = ImageRenderer(content: ShareCardImage(name: info.name, seconds: today, streak: model.state.studyStreak(at: Date())).environmentObject(model))
-        renderer.scale = 3
-        return renderer.uiImage.map { Image(uiImage: $0) }
     }
 }
 
@@ -719,7 +707,7 @@ struct FriendReport: View {
         VStack(alignment: .leading, spacing: 22) {
             Text("学習推移").font(.headline)
             AppleBarChart(pieces: merged, unit: .day, domain: start...calendar.date(byAdding: .day, value: 1, to: today)!, colors: colors,
-                          stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(Locale(identifier: "en_US")), height: 180)
+                          stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP")), height: 180)
             Text("時間配分").font(.headline)
             if totals.isEmpty { Text("この1週間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
             else {

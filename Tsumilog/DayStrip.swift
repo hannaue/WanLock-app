@@ -17,7 +17,7 @@ struct DayScroller: View {
             ZStack {
                 Text(title(position ?? 0)).font(.title2.bold()).foregroundStyle(Color.wanText).contentTransition(.numericText())
                 HStack {
-                    Text(day(position ?? 0).formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US")))).font(.title2.bold()).foregroundStyle(Color.wanText)
+                    Text(day(position ?? 0).formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "ja_JP")))).font(.title2.bold()).foregroundStyle(Color.wanText)
                     Spacer()
                 }.padding(.horizontal, 22)
             }
@@ -51,16 +51,16 @@ struct DayScroller: View {
         }
     }
     static func short(_ date: Date) -> String {
-        let en = Locale(identifier: "en_US")
+        let en = Locale(identifier: "ja_JP")
         let c = Calendar.current.dateComponents([.month, .day], from: date)
-        return date.formatted(.dateTime.weekday(.abbreviated).locale(en)) + " \(c.month ?? 0)/\(c.day ?? 0)"
+        return "\(c.month ?? 0)月\(c.day ?? 0)日（" + date.formatted(.dateTime.weekday(.narrow).locale(en)) + "）"
     }
     func title(_ offset: Int) -> String {
         let text = DayScroller.short(day(offset))
         switch offset {
-        case 0: return "Today, " + text
-        case -1: return "Yesterday, " + text
-        case 1: return "Tomorrow, " + text
+        case 0: return "今日・" + text
+        case -1: return "昨日・" + text
+        case 1: return "明日・" + text
         default: return text
         }
     }
@@ -71,7 +71,7 @@ struct DayScroller: View {
         let key = StudyState.dayKey(date)
         let planned = offset >= 0 && (model.state.dayGoals?[key] != nil || !(model.state.plans?[key] ?? "").isEmpty)
         VStack(spacing: 8) {
-            Text(date.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "en_US")))).font(.subheadline.bold())
+            Text(date.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP")))).font(.subheadline.bold())
                 .foregroundStyle(selectedCell ? Color.themeCard : offset > 0 ? Color.wanMuted : Color.wanText)
                 .frame(width: 32, height: 32)
                 .background(selectedCell ? Color.wanText : .clear, in: Circle())
@@ -178,7 +178,7 @@ struct DayGoalSheet: View {
                 Spacer()
                 GoalDog(minutes: minutes).frame(height: 170)
                 RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: $minutes, label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-                Text("min").font(.headline).foregroundStyle(Color.wanText).padding(.top, 20)
+                Text("分").font(.headline).foregroundStyle(Color.wanText).padding(.top, 20)
                 Spacer()
                 if model.state.dayGoals?[key] != nil {
                     Button("いつもの目標に戻す") {
@@ -211,7 +211,7 @@ struct MeterScroller: View {
     @State private var swipeLook: DogLook?
     let cellWidth: CGFloat = 92
     var calendar: Calendar { .current }
-    var en: Locale { Locale(identifier: "en_US") }
+    var en: Locale { Locale(identifier: "ja_JP") }
     var offsets: [Int] {
         switch unit {
         case .day: return Array(-120...0)
@@ -260,10 +260,10 @@ struct MeterScroller: View {
     func title(_ offset: Int) -> String {
         let r = interval(offset)
         switch unit {
-        case .day: return offset == 0 ? "Today, " + DayScroller.short(r.start) : offset == -1 ? "Yesterday, " + DayScroller.short(r.start) : DayScroller.short(r.start)
+        case .day: return offset == 0 ? "今日・" + DayScroller.short(r.start) : offset == -1 ? "昨日・" + DayScroller.short(r.start) : DayScroller.short(r.start)
         case .weekOfYear:
-            if offset == 0 { return "This Week" }
-            if offset == -1 { return "Last Week" }
+            if offset == 0 { return "今週" }
+            if offset == -1 { return "先週" }
             let end = calendar.date(byAdding: .day, value: -1, to: r.end)!
             let a = calendar.dateComponents([.month, .day], from: r.start), b = calendar.dateComponents([.month, .day], from: end)
             return "\(a.month ?? 0)/\(a.day ?? 0) – \(b.month ?? 0)/\(b.day ?? 0)"

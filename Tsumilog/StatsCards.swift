@@ -161,7 +161,7 @@ struct StudyTrendCard: View, Equatable {
     @State private var week = false
     @State private var day = Calendar.current.startOfDay(for: Date())
     var calendar: Calendar { .current }
-    var en: Locale { Locale(identifier: "en_US") }
+    var en: Locale { Locale(identifier: "ja_JP") }
     func pieces(_ starts: [Date], _ unit: Calendar.Component) -> [BarPiece] {
         starts.flatMap { start -> [BarPiece] in
             let interval = DateInterval(start: start, end: calendar.date(byAdding: unit, value: 1, to: start)!)
@@ -203,11 +203,11 @@ struct StudyTrendCard: View, Equatable {
         let perDay = Dictionary(grouping: weekPieces, by: \.x).map { $0.value.reduce(0) { $0 + $1.value } }
         let average = perDay.isEmpty ? nil : perDay.reduce(0, +) / Double(perDay.count)
         VStack(alignment: .leading, spacing: 16) {
-            Picker("表示", selection: $week) { Text("Week").tag(true); Text("Day").tag(false) }.pickerStyle(.segmented)
+            Picker("表示", selection: $week) { Text("週").tag(true); Text("日").tag(false) }.pickerStyle(.segmented)
             HStack {
                 Button { move(-1) } label: { Image(systemName: "chevron.left").font(.subheadline.bold()).foregroundStyle(.white).frame(width: 30, height: 30).background(Color.themeAccent, in: Circle()) }
                 Spacer()
-                Text(week ? (wk.start == thisWeek.start ? "This Week" : wk.start == calendar.date(byAdding: .day, value: -7, to: thisWeek.start)! ? "Last Week" : weekText(wk)) : dayText(day)).font(.headline)
+                Text(week ? (wk.start == thisWeek.start ? "今週" : wk.start == calendar.date(byAdding: .day, value: -7, to: thisWeek.start)! ? "先週" : weekText(wk)) : dayText(day)).font(.headline)
                 Spacer()
                 Button { move(1) } label: { Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.white).frame(width: 30, height: 30).background(canGoNext ? Color.themeAccent : Color(UIColor.systemGray3), in: Circle()) }
                     .disabled(!canGoNext)
@@ -215,13 +215,13 @@ struct StudyTrendCard: View, Equatable {
             if week {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Daily Average").font(.subheadline).foregroundStyle(Color.wanMuted)
+                        Text("1日平均").font(.subheadline).foregroundStyle(Color.wanMuted)
                         Text(timeLabel(weekTotal * 60 / Double(elapsedDays))).font(.system(size: 40, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     Spacer()
                     if lastTotal > 0 {
                         let change = (weekTotal - lastTotal) / lastTotal * 100
-                        Label("\(Int(abs(change).rounded()))% from last week", systemImage: change >= 0 ? "arrow.up.circle" : "arrow.down.circle")
+                        Label("\(Int(abs(change).rounded()))%（先週比）", systemImage: change >= 0 ? "arrow.up.circle" : "arrow.down.circle")
                             .font(.subheadline).foregroundStyle(Color.wanMuted)
                     }
                 }
@@ -253,7 +253,7 @@ struct StudyTrendCard: View, Equatable {
                 else { SeriesLegend(totals: shown, colors: colors) }
             }
             Divider()
-            HStack { Text("Total Focus Time"); Spacer(); Text(timeLabel((week ? weekTotal : dayTotal) * 60)).foregroundStyle(Color.wanMuted) }.font(.title3)
+            HStack { Text("合計集中時間"); Spacer(); Text(timeLabel((week ? weekTotal : dayTotal) * 60)).foregroundStyle(Color.wanMuted) }.font(.title3)
         }
         .foregroundStyle(Color.wanText)
         .padding(20).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 28))
@@ -270,7 +270,7 @@ struct StudyTrendCard: View, Equatable {
         }
     }
     func dayText(_ d: Date) -> String {
-        calendar.isDateInToday(d) ? "Today" : calendar.isDateInYesterday(d) ? "Yesterday" : DayScroller.short(d)
+        calendar.isDateInToday(d) ? "今日" : calendar.isDateInYesterday(d) ? "昨日" : DayScroller.short(d)
     }
     func weekText(_ w: DateInterval) -> String {
         let end = calendar.date(byAdding: .day, value: -1, to: w.end)!
@@ -300,7 +300,7 @@ struct RecordEditorSheet: View {
                             Image(systemName: "tag").foregroundStyle(hexColor(model.state.tagColor(row.subject)))
                             VStack(alignment: .leading) {
                                 Text(row.subject)
-                                Text("\(row.start.formatted(date: .omitted, time: .shortened))〜\(row.end.formatted(date: .omitted, time: .shortened))").font(.caption)
+                                Text("\(row.start.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))〜\(row.end.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))").font(.caption)
                             }
                             Spacer()
                             Text(timeLabel(row.seconds))

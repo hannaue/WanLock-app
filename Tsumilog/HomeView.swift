@@ -70,7 +70,7 @@ struct HomeView: View {
         if model.authorized {
             VStack(spacing: 12) {
                 Text("スクリーンタイム").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                Picker("期間", selection: $usageWeek) { Text("Week").tag(true); Text("Day").tag(false) }.pickerStyle(.segmented)
+                Picker("期間", selection: $usageWeek) { Text("週").tag(true); Text("日").tag(false) }.pickerStyle(.segmented)
                 DeviceActivityReport(.init(usageWeek ? "tsumilog.homeweek" : "tsumilog.home"), filter: homeFilter).id("\(refreshID)\(usageWeek)")
                     .frame(height: usageWeek ? 760 : 720)
             }
