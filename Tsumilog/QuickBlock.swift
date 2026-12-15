@@ -545,8 +545,21 @@ struct FocusSettingsSheet: View {
     @State private var more = false
     /// どちらのアプリを選んでいるか("focus" / "rest")
     @State private var picking: String?
-    /// 集中の時間のくるくる(iPhone のタイマーと同じ、時間と分)を開いているか
-    @State private var wheel = false
+    /// 時間のくるくる(iPhone のタイマーと同じ、時間と分)を開いている行("focus" / "rest" / "long")
+    @State private var wheel: String?
+    /// 集中・休憩の時間の行。押すと、すぐ下にくるくるが開く(開くのは1つだけ)
+    @ViewBuilder func timeRow(_ id: String, _ title: String, _ symbol: String, _ minutes: Binding<Int>, minimum: Int = 1) -> some View {
+        let off = model.state.countUp == true
+        Button { withAnimation(.snappy) { wheel = wheel == id ? nil : id } } label: {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer()
+                Text(minutes.wrappedValue == 0 ? "なし" : timeLabel(Double(minutes.wrappedValue * 60))).monospacedDigit()
+                    .foregroundStyle(wheel == id ? model.timerTint : Color.wanMuted)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(off)
+        if wheel == id && !off { TimerWheel(minutes: minutes, minimum: minimum) }
+    }
     func flag(_ path: WritableKeyPath<StudyState, Bool?>, default value: Bool) -> Binding<Bool> {
         Binding(get: { model.state[keyPath: path] ?? value }, set: { v in model.save { $0[keyPath: path] = v }; model.settingsChanged() })
     }
@@ -563,25 +576,12 @@ struct FocusSettingsSheet: View {
                     } label: { Label("タイマー", systemImage: "arrow.up.arrow.down") }
                     Toggle(isOn: flag(\.lockout, default: false)) { Label("ロックアウト", systemImage: "lock") }
                     Toggle(isOn: flag(\.autoRun, default: false)) { Label("自動でくり返す(集中⇄休憩)", systemImage: "repeat") }
-                    Button { withAnimation(.snappy) { wheel.toggle() } } label: {
-                        HStack {
-                            Label("集中", systemImage: "timer")
-                            Spacer()
-                            Text(timeLabel(Double(model.state.focusMinutes * 60))).monospacedDigit().foregroundStyle(wheel ? model.timerTint : Color.wanMuted)
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(model.state.countUp == true)
-                    if wheel && model.state.countUp != true {
-                        TimerWheel(minutes: Binding(get: { model.state.focusMinutes }, set: { v in model.save { $0.focusMinutes = v }; model.settingsChanged() }))
-                    }
-                    Picker(selection: Binding(get: { model.state.restMinutes }, set: { v in model.save { $0.restMinutes = v }; model.settingsChanged() })) {
-                        ForEach(1...30, id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) }
-                    } label: { Label("短い休憩", systemImage: "cup.and.saucer") }.disabled(model.state.countUp == true)
-                    Picker(selection: Binding(get: { model.state.longBreakMinutes ?? 0 }, set: { v in model.save { $0.longBreakMinutes = v == 0 ? nil : v }; model.settingsChanged() })) {
-                        Text("なし").tag(0)
-                        ForEach(15...45, id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) }
-                    } label: { Label("長い休憩(4回ごと)", systemImage: "clock") }.disabled(model.state.countUp == true)
+                    timeRow("focus", "集中", "timer", Binding(get: { model.state.focusMinutes }, set: { v in model.save { $0.focusMinutes = v }; model.settingsChanged() }))
+                    timeRow("rest", "短い休憩", "cup.and.saucer", Binding(get: { model.state.restMinutes }, set: { v in model.save { $0.restMinutes = v }; model.settingsChanged() }))
+                    // 長い休憩は、0分にすると「なし」
+                    timeRow("long", "長い休憩(4回ごと)", "clock", Binding(get: { model.state.longBreakMinutes ?? 0 }, set: { v in model.save { $0.longBreakMinutes = v == 0 ? nil : v }; model.settingsChanged() }), minimum: 0)
                 } header: { Text("集中の時間") } footer: {
-                    Text("ロックアウト: 集中のあいだは、途中でやめることも、ブロックの解除もできなくなります。\nストップウォッチ: 「おわり」を押すまで数えます(最大12時間)。")
+                    Text("ロックアウト: 集中のあいだは、途中でやめることも、ブロックの解除もできなくなります。\nストップウォッチ: 「おわり」を押すまで数えます(最大12時間)。\n長い休憩: 0分にすると「なし」になります。")
                 }
                 // 集中中と休憩中で、使えるアプリを別々に選ぶ
                 Section {
@@ -757,12 +757,13 @@ struct HoldButton: View {
     }
 }
 
-/// iPhone の時計アプリのタイマーと同じ、「時間」と「分」のくるくる(1分〜12時間)
+/// iPhone の時計アプリのタイマーと同じ、「時間」と「分」のくるくる(1分〜12時間。minimum を 0 にすると「なし」も選べる)
 struct TimerWheel: View {
     @Binding var minutes: Int
+    var minimum = 1
     var body: some View {
-        let hour = Binding(get: { minutes / 60 }, set: { minutes = min(12 * 60, max(1, $0 * 60 + minutes % 60)) })
-        let minute = Binding(get: { minutes % 60 }, set: { minutes = min(12 * 60, max(1, minutes / 60 * 60 + $0)) })
+        let hour = Binding(get: { minutes / 60 }, set: { minutes = min(12 * 60, max(minimum, $0 * 60 + minutes % 60)) })
+        let minute = Binding(get: { minutes % 60 }, set: { minutes = min(12 * 60, max(minimum, minutes / 60 * 60 + $0)) })
         HStack(spacing: 0) {
             column(hour, 0...12, "時間")
             column(minute, 0...59, "分")

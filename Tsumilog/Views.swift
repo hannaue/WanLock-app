@@ -92,8 +92,8 @@ struct SettingsView: View {
                 }))
             } header: { Text("削除の防止") } footer: { Text("オンのあいだは、WanLock もほかのアプリも消せません。消したいときはオフにしてください。ホーム画面でWanLockのアイコンを長押ししても設定できます。") }
             Section("時間") {
-                Picker("勉強", selection: binding(\.focusMinutes)) { ForEach([15, 25, 30, 45, 50], id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) } }.disabled(active)
-                Picker("休憩", selection: binding(\.restMinutes)) { ForEach([5, 10, 15], id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) } }.disabled(active)
+                Picker("勉強", selection: binding(\.focusMinutes)) { ForEach(Set([15, 25, 30, 45, 50, model.state.focusMinutes]).sorted(), id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) } }.disabled(active)
+                Picker("休憩", selection: binding(\.restMinutes)) { ForEach(Set([5, 10, 15, model.state.restMinutes]).sorted(), id: \.self) { Text(timeLabel(Double($0 * 60))).tag($0) } }.disabled(active)
             }
             Section("データ") {
                 Button("記録を書き出す") { exporting = true }.disabled(model.state.records.isEmpty)
