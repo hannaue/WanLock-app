@@ -52,7 +52,7 @@ struct MemoPage: Codable, Identifiable, Equatable {
     var isEmpty: Bool { title.isEmpty && blocks.allSatisfy { $0.text.isEmpty && $0.kind != .divider } }
 }
 
-/// メモはこのiPhoneの中だけに保存する(友達には送らない)
+/// 自分のメモを保存する。共有するメモは、選んだ1件だけを別に用意する。
 @MainActor final class MemoStore: ObservableObject {
     static let shared = MemoStore()
     @Published private(set) var pages: [MemoPage] = []
@@ -79,6 +79,7 @@ struct MemoPage: Codable, Identifiable, Equatable {
         pages.sorted { a, b in a.pinned != b.pinned ? a.pinned : a.updated > b.updated }
     }
     func page(_ id: UUID) -> MemoPage? { pages.first { $0.id == id } }
+    func addCopy(_ page: MemoPage) { pages.insert(page.localCopy(), at: 0); save() }
     func newPage() -> UUID {
         let page = MemoPage()
         pages.insert(page, at: 0); save()
@@ -96,18 +97,25 @@ struct MemoPage: Codable, Identifiable, Equatable {
         guard let i = pages.firstIndex(where: { $0.id == id }) else { return }
         pages[i].pinned.toggle(); save()
     }
-    func delete(_ id: UUID) { pages.removeAll { $0.id == id }; save() }
+    func delete(_ id: UUID) { pages.removeAll { $0.id == id }; save(); MemoSharing.shared.deleteSharedCopy(id) }
 }
 
 /// メモのタブ: メモの一覧
 struct MemoListView: View {
     @ObservedObject private var store = MemoStore.shared
+    @ObservedObject private var sharing = MemoSharing.shared
     @State private var path: [UUID] = []
     @State private var search = ""
+    @Environment(\.scenePhase) private var scene
     var shown: [MemoPage] {
         let word = search.trimmingCharacters(in: .whitespaces)
         guard !word.isEmpty else { return store.sorted }
         return store.sorted.filter { page in page.title.localizedCaseInsensitiveContains(word) || page.blocks.contains { $0.text.localizedCaseInsensitiveContains(word) } }
+    }
+    var shownShared: [ReceivedMemo] {
+        let word = search.trimmingCharacters(in: .whitespaces)
+        guard !word.isEmpty else { return sharing.received }
+        return sharing.received.filter { $0.page.title.localizedCaseInsensitiveContains(word) || $0.page.blocks.contains { $0.text.localizedCaseInsensitiveContains(word) } }
     }
     var body: some View {
         NavigationStack(path: $path) {
@@ -115,11 +123,14 @@ struct MemoListView: View {
                 HStack {
                     Text("メモ").font(.largeTitle.bold()).foregroundStyle(Color.wanText).lineLimit(1)
                     Spacer()
+                    Button { Task { await sharing.refresh(showErrors: true) } } label: {
+                        Image(systemName: "arrow.clockwise").font(.title3).foregroundStyle(Color.wanText).frame(width: 44, height: 50)
+                    }.accessibilityLabel("共有メモを更新").disabled(sharing.refreshing)
                     Button { path.append(store.newPage()) } label: {
                         Image(systemName: "square.and.pencil").font(.title3.bold()).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
                     }.accessibilityLabel("新しいメモ")
                 }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
-                if store.pages.isEmpty {
+                if store.pages.isEmpty && sharing.received.isEmpty {
                     VStack(spacing: 14) {
                         Image(systemName: "note.text").font(.system(size: 44)).foregroundStyle(Color.wanMuted)
                         Text("まだメモがありません").font(.headline).foregroundStyle(Color.wanText)
@@ -139,6 +150,8 @@ struct MemoListView: View {
                     .background(Color.focusCard, in: RoundedRectangle(cornerRadius: 14))
                     .padding(.horizontal, 20).padding(.bottom, 6)
                     List {
+                        if !shown.isEmpty {
+                            Section("自分のメモ") {
                         ForEach(shown) { page in
                             NavigationLink(value: page.id) { row(page) }
                                 .listRowBackground(Color.focusCard)
@@ -151,14 +164,29 @@ struct MemoListView: View {
                                     }.tint(Color.themeAccent)
                                 }
                                 .contextMenu {
+                                    Button { Task { await sharing.requestShare(page) } } label: { Label("友達に共有", systemImage: "square.and.arrow.up") }
+                                        .disabled(sharing.preparing || page.isEmpty)
                                     Button { store.togglePin(page.id) } label: { Label(page.pinned ? "固定をやめる" : "上に固定", systemImage: page.pinned ? "pin.slash" : "pin") }
                                     Button(role: .destructive) { store.delete(page.id) } label: { Label("消す", systemImage: "trash") }
                                 }
                         }
-                        if shown.isEmpty {
-                            Text("見つかりませんでした").foregroundStyle(Color.wanMuted).listRowBackground(Color.clear)
+                            }
                         }
+                        if !shownShared.isEmpty {
+                            Section("友達からのメモ") {
+                                ForEach(shownShared) { note in
+                                    Button { sharing.presentation = .received(note.id) } label: {
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            row(note.page)
+                                            Text(note.sender + "から共有").font(.caption).foregroundStyle(Color.wanMuted)
+                                        }
+                                    }.buttonStyle(.plain).listRowBackground(Color.focusCard)
+                                }
+                            }
+                        }
+                        if shown.isEmpty && shownShared.isEmpty { Text("見つかりませんでした").foregroundStyle(Color.wanMuted) }
                     }
+                    .refreshable { await sharing.refresh(showErrors: true) }
                     .scrollContentBackground(.hidden)
                     .scrollDismissesKeyboard(.immediately)
                 }
@@ -167,6 +195,18 @@ struct MemoListView: View {
             .background { ZStack(alignment: .top) { Color.focusBackground; HeaderGradient() }.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { id in MemoEditor(id: id) }
+            .task { await sharing.refresh() }
+            .onChange(of: scene) { _, phase in if phase == .active { Task { await sharing.refresh() } } }
+            .sheet(item: $sharing.presentation) { presentation in
+                switch presentation {
+                case .send(let prepared): MemoCloudShareController(prepared: prepared)
+                case .received(let id): ReceivedMemoView(id: id)
+                }
+            }
+            .alert("メモの共有", isPresented: Binding(get: { sharing.problem != nil }, set: { if !$0 { sharing.problem = nil } })) {
+                Button("閉じる", role: .cancel) { sharing.problem = nil }
+            } message: { Text(sharing.problem ?? "") }
+
         }
     }
     func row(_ page: MemoPage) -> some View {
@@ -179,7 +219,7 @@ struct MemoListView: View {
             if !page.preview.isEmpty {
                 Text(page.preview).font(.subheadline).foregroundStyle(Color.wanMuted).lineLimit(2)
             }
-            Text(page.updated.formatted(.dateTime.month().day().hour().minute())).font(.caption).foregroundStyle(Color.wanMuted)
+            Text(page.updated.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "ja_JP")))).font(.caption).foregroundStyle(Color.wanMuted)
         }.padding(.vertical, 4)
     }
 }
@@ -187,6 +227,7 @@ struct MemoListView: View {
 /// 1つのメモを書く画面
 struct MemoEditor: View {
     @ObservedObject private var store = MemoStore.shared
+    @ObservedObject private var sharing = MemoSharing.shared
     @Environment(\.dismiss) private var dismiss
     let id: UUID
     @FocusState private var focus: UUID?
@@ -201,6 +242,18 @@ struct MemoEditor: View {
         .toolbar(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    focus = nil; titleFocused = false
+                    if let page = store.page(id) { Task { await sharing.requestShare(page) } }
+                } label: {
+                    if sharing.preparing { ProgressView() }
+                    else { Image(systemName: "square.and.arrow.up") }
+                }.accessibilityLabel("友達に共有")
+                    .accessibilityHint("このメモの現在の内容を共有します。更新した内容も、ここから共有できます。")
+                    .disabled(sharing.preparing || store.page(id)?.isEmpty != false)
+            }
+
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { store.togglePin(id) } label: {

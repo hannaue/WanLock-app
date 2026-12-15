@@ -103,14 +103,11 @@ struct RootView: View {
                 switch action {
                 case "stats": tab = 2
                 case "start": tab = 4; if model.state.session == nil { Task { await model.start() } }
+                case "memos": tab = 5
                 case "nodelete": noDelete = true
                 default: break
                 }
             }
-            .fullScreenCover(item: Binding(get: { model.unblockRequest.map { UnblockBox(request: $0) } }, set: { if $0 == nil { model.unblockRequest = nil } })) { box in
-                UnblockView(request: box.request).environmentObject(model)
-            }
-            .onOpenURL { url in if url.host == "unblock" { model.refresh() } }
             #if DEBUG
             .sheet(isPresented: .constant(ProcessInfo.processInfo.environment["TSUMILOG_WIDGET_PREVIEW"] == "1")) { WidgetPreviewPage() }
             #endif
@@ -432,7 +429,6 @@ struct StudyCalendarView: View {
     }
 }
 
-struct UnblockBox: Identifiable { var request: PendingUnblock; var id: Date { request.date } }
 
 /// アプリを消せないようにする(オンのあいだは、どのアプリも消せなくなる)
 struct NoDeleteSheet: View {

@@ -147,7 +147,6 @@ import AudioToolbox
                 lastPhase = phase
                 NoisePlayer.shared.update(noise: state.noise, playing: phase == "focus")
             }
-            if let pending = state.pendingUnblock, Date().timeIntervalSince(pending.date) < 600, unblockRequest == nil { unblockRequest = pending }
         }
         catch { self.error = "記録を読み込めませんでした。再起動しても続く場合は、記録を消さずにお問い合わせください。" }
     }

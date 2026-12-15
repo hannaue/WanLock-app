@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import CloudKit
 
 /// ホーム画面でアイコンを長押ししたときのメニュー
 final class QuickActions: ObservableObject {
@@ -9,6 +10,8 @@ final class QuickActions: ObservableObject {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["unblock-request"])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["unblock-request"])
         return true
     }
     /// アプリを開いているときも、タイマーの通知を上に出す(音とバイブはアプリが自分で鳴らす)
@@ -19,14 +22,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             completionHandler([.banner, .list])
         } else { completionHandler([.banner, .list, .sound]) }
     }
+    func application(_ application: UIApplication, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
+        Task { @MainActor in await MemoSharing.shared.accept(cloudKitShareMetadata) }
+    }
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if let item = options.shortcutItem { QuickActions.shared.pending = item.type }
+        if let metadata = options.cloudKitShareMetadata { Task { @MainActor in await MemoSharing.shared.accept(metadata) } }
         let config = UISceneConfiguration(name: nil, sessionRole: session.role)
         config.delegateClass = SceneDelegate.self
         return config
     }
 }
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
+        Task { @MainActor in await MemoSharing.shared.accept(cloudKitShareMetadata) }
+    }
+
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
         QuickActions.shared.pending = shortcutItem.type
         completionHandler(true)
