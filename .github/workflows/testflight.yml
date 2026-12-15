@@ -4,6 +4,10 @@
 name: TestFlight
 
 on:
+  # 今回の修正版だけを配布する専用ブランチ。main の配布方法は変えません。
+  push:
+    branches: ['codex/testflight-20261215-498f803']
+    paths: ['.github/workflows/testflight.yml']
   workflow_dispatch:
     inputs:
       runner:
