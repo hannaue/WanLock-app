@@ -14,7 +14,6 @@ struct OnboardingView: View {
             case 0: intro
             case 1: screenTime
             case 2: notifications
-            case 3: preferences
             default: finished
             }
         }
@@ -89,26 +88,6 @@ struct OnboardingView: View {
             }
             Button("あとで") { addBlock = true }.foregroundStyle(Color.wanMuted)
         }.padding(24).foregroundStyle(Color.wanText).background(Color.focusBackground.ignoresSafeArea())
-    }
-
-    var preferences: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                progress(0.9)
-                DogFace(tint: model.timerTint, animated: true, expression: .lookUp)
-                    .frame(width: 110, height: 110).frame(maxWidth: .infinity)
-                Text("あなたに合うホームに").font(.largeTitle.bold())
-                Text("スクリーンタイム、勉強時間のグラフ、それとも両方？\nホームに表示したい内容を選んでください。")
-                    .foregroundStyle(Color.wanMuted)
-                HomeSummaryOptions()
-                Text("選んだあとは、この画面は表示しません。あとから設定で変更できます。")
-                    .font(.footnote).foregroundStyle(Color.wanMuted)
-                bigButton("この内容で続ける") {
-                    model.save { $0.homeSummary = $0.selectedHomeSummary; $0.homeChoiceConfirmed = true }
-                    step = 4
-                }
-            }.padding(24)
-        }.foregroundStyle(Color.wanText).background(Color.focusBackground.ignoresSafeArea())
     }
 
     // 最後: 完了

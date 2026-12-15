@@ -139,20 +139,23 @@ struct DogFace: View {
                 canvas(pose: basePose(at: Date()).pose, time: 0, progress: 1, sway: 0, live: false)
             }
         }
-        // 出てくるときに大きさを変えたり、急に横を向いたりしない(大きさがばらばらに見えるため)
+        .scaleEffect(intro && animated && !reduceMotion && !appeared ? 0.88 : 1, anchor: .bottom)
         .onDisappear {
             visible = false
+            appeared = false
             settleTask?.cancel()
             settleTask = nil
             transitioning = false
         }
         .onAppear {
             visible = true
+            withAnimation(.spring(response: 0.48, dampingFraction: 0.48)) { appeared = true }
             // 今の表情を覚えておく(最初の切り替えから、なめらかに変わるように)
             if toExpression == nil { toExpression = target }
             else if toExpression != target { begin(target, at: Date()) }
         }
         .onChange(of: look) { old, new in
+            guard visible else { return }
             // 押された時刻を基準にする(重ねた2匹のワンちゃんが、まったく同じに動くように)
             let at = new?.at ?? Date()
             let rest = lookOffset(old, at: at)
@@ -163,6 +166,7 @@ struct DogFace: View {
             scheduleSettle()
         }
         .onChange(of: target) { old, newValue in
+            guard visible else { return }
             if toExpression == nil { toExpression = old }
             begin(newValue, at: Date())
         }
@@ -258,7 +262,7 @@ struct DogFace: View {
 }
 
 /// WanLock のワンちゃんの色
-let wanLockBlue = Color(red: 3.0 / 255, green: 155.0 / 255, blue: 229.0 / 255)
+let wanLockBlue = Color(red: 49.0 / 255, green: 176.0 / 255, blue: 1.0)
 
 // MARK: - 描画
 
@@ -580,48 +584,15 @@ struct LookOnTap: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var look: DogLook?
     @State private var size: CGSize = .zero
-    @State private var hops = 0
-    @State private var lastHop = Date.distantPast
+    @State private var hop = DogHop()
+    @State private var hopTask: Task<Void, Never>?
     @State private var lastTap = Date.distantPast
-    /// 跳ねはじめたときに、押された側(跳ねている途中で向きが変わらないように)
-    @State private var side = 1.0
     func body(content: Content) -> some View {
-        let jump = max(10, size.height * 0.14)
         content
             .environment(\.dogLook, look)
-            .keyframeAnimator(initialValue: DogHop(), trigger: hops) { view, v in
-                view.scaleEffect(x: v.sx, y: v.sy, anchor: .bottom)
-                    .rotationEffect(.degrees(v.tilt), anchor: .bottom)
-                    .offset(y: v.y)
-            } keyframes: { _ in
-                KeyframeTrack(\.sx) {
-                    CubicKeyframe(1.14, duration: 0.10)   // ぎゅっとつぶれる
-                    CubicKeyframe(0.90, duration: 0.16)   // のびて跳ぶ
-                    CubicKeyframe(1.0, duration: 0.14)
-                    CubicKeyframe(1.10, duration: 0.10)   // 着地でつぶれる
-                    SpringKeyframe(1.0, duration: 0.40, spring: .bouncy)
-                }
-                KeyframeTrack(\.sy) {
-                    CubicKeyframe(0.84, duration: 0.10)
-                    CubicKeyframe(1.12, duration: 0.16)
-                    CubicKeyframe(1.0, duration: 0.14)
-                    CubicKeyframe(0.90, duration: 0.10)
-                    SpringKeyframe(1.0, duration: 0.40, spring: .bouncy)
-                }
-                KeyframeTrack(\.y) {
-                    CubicKeyframe(0, duration: 0.10)
-                    CubicKeyframe(-jump, duration: 0.20)
-                    CubicKeyframe(0, duration: 0.20)
-                    SpringKeyframe(0, duration: 0.40)
-                }
-                KeyframeTrack(\.tilt) {
-                    CubicKeyframe(0, duration: 0.10)
-                    CubicKeyframe(7 * side, duration: 0.20)
-                    CubicKeyframe(-5 * side, duration: 0.20)
-                    CubicKeyframe(3 * side, duration: 0.15)
-                    SpringKeyframe(0, duration: 0.30)
-                }
-            }
+            .scaleEffect(x: hop.sx, y: hop.sy, anchor: .bottom)
+            .rotationEffect(.degrees(hop.tilt), anchor: .bottom)
+            .offset(y: hop.y)
             .background(GeometryReader { g in Color.clear.onAppear { size = g.size }.onChange(of: g.size) { _, s in size = s } })
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { p in
@@ -630,14 +601,34 @@ struct LookOnTap: ViewModifier {
                 guard now.timeIntervalSince(lastTap) >= 0.08 else { return }
                 lastTap = now
                 look = DogLook(x: max(-1, min(1, (p.x / w - 0.5) * 2)), y: max(-1, min(1, (p.y / h - 0.5) * 2)), at: now)
-                // 跳ねている途中で続けて押されても、最初から跳ね直さない(がくっと戻って見えるため)
-                if !reduceMotion && now.timeIntervalSince(lastHop) > 1.3 {
-                    lastHop = now
-                    side = (look?.x ?? 0) >= 0 ? 1.0 : -1.0
-                    hops += 1
-                }
+                bounce(side: p.x >= w / 2 ? 1 : -1)
                 action()
             }
+            .onDisappear { hopTask?.cancel(); hopTask = nil; hop = DogHop() }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced { hopTask?.cancel(); hopTask = nil; hop = DogHop() }
+            }
+    }
+    /// 今の動きからばねでつなぐ。連打しても待ち処理は1つだけにする。
+    private func bounce(side: Double) {
+        hopTask?.cancel()
+        guard !reduceMotion else { hop = DogHop(); return }
+        let jump = min(60, max(10, size.height * 0.16))
+        withAnimation(.spring(response: 0.16, dampingFraction: 0.65)) {
+            hop = DogHop(sx: 1.13, sy: 0.85, y: 0, tilt: 0)
+        }
+        hopTask = Task { @MainActor in
+            do {
+                try await Task.sleep(nanoseconds: 80_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.26, dampingFraction: 0.5)) {
+                    hop = DogHop(sx: 0.92, sy: 1.12, y: -jump, tilt: 7 * side)
+                }
+                try await Task.sleep(nanoseconds: 180_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.45)) { hop = DogHop() }
+            } catch { return }
+        }
     }
 }
 extension View {

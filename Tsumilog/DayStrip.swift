@@ -286,8 +286,12 @@ struct MeterScroller: View {
         VStack(spacing: 8) {
             Spacer(minLength: 0)
             // 並んでいるワンちゃんは全部、同じ時計でそろって動く(出てくるときの動きはなし)
-            FillDog(ratio: ratio(interval(offset)), reacts: isSelected, moves: true, intro: false).frame(width: isSelected ? 150 : 62, height: isSelected ? 150 : 62)
-                .frame(width: cellWidth, height: 150, alignment: .bottom)
+            Group {
+                if unit != .day || studySeconds(visibleRecords(model.state), in: interval(offset)) > 0 {
+                    FillDog(ratio: ratio(interval(offset)), reacts: isSelected, moves: true, intro: false)
+                        .frame(width: isSelected ? 150 : 62, height: isSelected ? 150 : 62)
+                } else { Color.clear.frame(width: 62, height: 62) }
+            }.frame(width: cellWidth, height: 150, alignment: .bottom)
             Text(label(offset)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(isSelected ? Color.themeCard : Color.wanText)
                 .padding(.horizontal, unit == .day ? 0 : 8)

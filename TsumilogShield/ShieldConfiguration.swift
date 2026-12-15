@@ -11,8 +11,8 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         return try? JSONDecoder().decode(StudyState.self, from: data)
     }
     private func theme() -> UIColor {
-        let hex = (UserDefaults(suiteName: StudyDisk.group)?.string(forKey: "themeColorHex") ?? "#03ABFF").replacingOccurrences(of: "#", with: "")
-        guard hex.count == 6, let v = UInt32(hex, radix: 16) else { return UIColor(red: 0.012, green: 0.671, blue: 1, alpha: 1) }
+        let hex = (UserDefaults(suiteName: StudyDisk.group)?.string(forKey: "themeColorHex") ?? "#31B0FF").replacingOccurrences(of: "#", with: "")
+        guard hex.count == 6, let v = UInt32(hex, radix: 16) else { return UIColor(red: 49.0 / 255, green: 176.0 / 255, blue: 1, alpha: 1) }
         return UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
     }
     /// 選んだ色のワンちゃん(作れなかったら、いつもの青い絵)

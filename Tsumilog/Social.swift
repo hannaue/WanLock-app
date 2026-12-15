@@ -28,7 +28,7 @@ struct FriendProfile: Identifiable {
     var updated: Date
     var color: String?
     var id: String { code }
-    var tint: Color { hexColor(color ?? "#03ABFF") }
+    var tint: Color { hexColor(color ?? "#31B0FF") }
     /// その日に勉強した秒数(古いデータのときは 0)
     func seconds(on day: Date) -> Double { days[StudyState.dayKey(day)] ?? 0 }
 }
@@ -71,7 +71,7 @@ struct FriendProfile: Identifiable {
         let now = Date()
         let record = CKRecord(recordType: "Profile", recordID: Self.recordID(social.code))
         record["name"] = social.name as CKRecordValue
-        record["color"] = (state.timerColorHex ?? "#03ABFF") as CKRecordValue
+        record["color"] = (state.timerColorHex ?? "#31B0FF") as CKRecordValue
         record["today"] = state.liveSeconds(on: now) as CKRecordValue
         let week = (0..<7).reduce(0.0) { $0 + state.liveSeconds(on: calendar.date(byAdding: .day, value: -$1, to: now)!) }
         record["week"] = week as CKRecordValue
@@ -163,7 +163,7 @@ struct FriendsView: View {
     @EnvironmentObject var model: StudyModel
     @ObservedObject var social = SocialModel.shared
     @State private var tab = 0
-    @State private var rankingDay = false
+    @State private var socialPage = 0
     @State private var adding = false
     @State private var codeText = ""
     @State private var addMessage: String?
@@ -185,24 +185,22 @@ struct FriendsView: View {
                 }
             }.foregroundStyle(Color.wanText).padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
             if let info {
-                ScrollView {
-                    VStack(spacing: 18) {
-                        MyShareCard(info: info)
-                        if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
-                        if model.state.showsRanking {
-                            Text("ランキング").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                            Picker("ランキングの期間", selection: $rankingDay) {
-                                Text("日").tag(true)
-                                Text("週").tag(false)
-                            }.pickerStyle(.segmented)
-                            ranking
+                Group {
+                    if model.state.showsRanking {
+                        VStack(spacing: 0) {
+                            Picker("表示する内容", selection: $socialPage) {
+                                Text("友達").tag(0)
+                                Text("週間ランキング").tag(1)
+                            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 8)
+                            TabView(selection: $socialPage) {
+                                friendsPage(info: info).tag(0)
+                                weeklyRankingPage.tag(1)
+                            }.tabViewStyle(.page(indexDisplayMode: .never))
                         }
-                        timeline
-                    }.padding(20)
+                    } else { friendsPage(info: info) }
                 }
-                .refreshable { await social.refresh(visibleCodes) }
-                .contentMargins(.bottom, 110, for: .scrollContent)
                 .task { social.push(model.state, force: true); await social.refresh(visibleCodes) }
+                .onChange(of: model.state.showsRanking) { _, shown in if !shown { socialPage = 0 } }
             } else {
                 SocialStart()
             }
@@ -285,23 +283,43 @@ struct FriendsView: View {
             }
         }
     }
+    func friendsPage(info: SocialInfo) -> some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                MyShareCard(info: info)
+                if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
+                timeline
+            }.padding(20)
+        }.refreshable { await social.refresh(visibleCodes) }
+            .contentMargins(.bottom, 110, for: .scrollContent)
+    }
+    var weeklyRankingPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("週間ランキング").font(.headline).foregroundStyle(Color.wanText)
+                Text("過去7日間の勉強時間").font(.caption).foregroundStyle(Color.wanMuted)
+                ranking
+            }.padding(20)
+        }.refreshable { await social.refresh(visibleCodes) }
+            .contentMargins(.bottom, 110, for: .scrollContent)
+    }
     var ranking: some View {
         let people = visibleCodes.compactMap { social.profiles[$0] }.sorted {
-            let a = rankingDay ? $0.today : $0.week
-            let b = rankingDay ? $1.today : $1.week
+            let a = $0.week
+            let b = $1.week
             return a == b ? $0.code < $1.code : a > b
         }
         return VStack(spacing: 0) {
             ForEach(Array(people.enumerated()), id: \.element.code) { i, p in
                 HStack(spacing: 14) {
                     Group { if i == 0 { Image(systemName: "crown").foregroundStyle(Color.themeAccent) } else { Text("\(i + 1)") } }.font(.title3.bold()).frame(width: 34)
-                    DogFace(tint: p.code == info?.code ? model.timerTint : p.tint, expression: i == 0 ? .cool : p.week > 0 ? .lookUp : .sleepy).frame(width: 56, height: 56)
+                    DogFace(tint: p.code == info?.code ? model.timerTint : p.tint, expression: i == 0 ? .cool : p.week > 0 ? .lookUp : .sleepy).frame(width: 42, height: 42)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(p.name + (p.code == info?.code ? "(自分)" : "")).font(.headline)
                         (Text(Image(systemName: "flame")) + Text(" \(p.streak)日連続")).font(.caption).foregroundStyle(Color.wanMuted)
                     }
                     Spacer()
-                    Text(timeLabel(rankingDay ? p.today : p.week)).font(.title3.bold().monospacedDigit())
+                    Text(timeLabel(p.week)).font(.headline.monospacedDigit())
                 }.padding(.horizontal, 18).padding(.vertical, 12).contentShape(Rectangle()).onTapGesture { detail = p }
                 if i < people.count - 1 { Divider().padding(.leading, 66) }
             }

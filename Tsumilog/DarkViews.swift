@@ -48,9 +48,6 @@ struct RootView: View {
         // はじめての画面は、いちばん最初に開いたときだけ(そのあとは、許可がなくても出さない)
         if model.state.onboarded != true {
             OnboardingView().preferredColorScheme(appearanceIsDark(model.state.appearance, at: Date()) ? .dark : .light)
-        } else if model.state.needsHomeChoice {
-            HomeChoiceView()
-                .preferredColorScheme(appearanceIsDark(model.state.appearance, at: Date()) ? .dark : .light)
         } else { main }
     }
     /// 1つの画面(上のグラデーション + 背景)
