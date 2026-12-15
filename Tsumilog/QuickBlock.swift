@@ -92,6 +92,11 @@ struct QuickBlockView: View {
                     Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
                 }.accessibilityLabel("集中の設定").disabled(model.state.session != nil).opacity(model.state.session == nil ? 1 : 0)
             }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+            Picker("タイマーの種類", selection: Binding(get: { model.state.countUp == true }, set: { value in model.save { $0.countUp = value }; model.settingsChanged() })) {
+                Text("カウントダウン").tag(false)
+                Text("ストップウォッチ").tag(true)
+            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 8)
+                .disabled(model.state.session != nil).accessibilityIdentifier("visible-timer-mode")
             TimelineView(.periodic(from: secondEpoch, by: 1)) { context in
                 // 一時停止中は、止めた時刻のまま
                 let now = model.state.session?.pausedAt ?? wholeSecond(context.date)
@@ -135,11 +140,8 @@ struct QuickBlockView: View {
                     FillDog(ratio: goal > 0 ? min(1, done / goal) : 0)
                         .frame(minWidth: 80, maxWidth: 150, minHeight: 80, maxHeight: 150).aspectRatio(1, contentMode: .fit)
                         .lookOnTap { model.tapDog() }
-                    Text(clockText(Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60), hours: false))
-                        .font(.system(size: 170, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
-                        // 画面の横いっぱいに大きく(縦が足りないときは小さく)
-                        .frame(maxWidth: .infinity, maxHeight: 190)
+                    TimerReadout(seconds: Double(model.state.countUp == true ? 0 : model.state.focusMinutes * 60),
+                                 maximumMinutes: maximumTimerMinutes, tint: model.timerTint)
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
@@ -163,11 +165,9 @@ struct QuickBlockView: View {
             // 統計のメーターと同じ、今日の目標の進み具合(集中中も休憩中も同じ意味)
             FillDog(ratio: goal > 0 ? min(1, done / goal) : 0).frame(width: 150, height: 150)
                 .lookOnTap { model.tapDog() }
-            Text(clockText(display(now: now, phase: phase), hours: false))
-                .font(.system(size: 170, weight: .heavy, design: .monospaced))
-                .foregroundStyle(model.paused ? Color.wanMuted : model.timerTint).lineLimit(1).minimumScaleFactor(0.2)
-                // 画面の横いっぱいに大きく
-                .frame(maxWidth: .infinity)
+            TimerReadout(seconds: display(now: now, phase: phase),
+                         maximumMinutes: maximumTimerMinutes,
+                         tint: model.paused ? Color.wanMuted : model.timerTint)
             // 今日の目標までの進み具合(集中しているあいだも、1秒ずつ増える)
             HStack(spacing: 6) {
                 Image(systemName: "flame").foregroundStyle(model.timerTint)
@@ -180,6 +180,7 @@ struct QuickBlockView: View {
             controls(phase: phase).padding(.bottom, 110)
         }.padding(.horizontal, 20)
     }
+    var maximumTimerMinutes: Int { [model.state.focusMinutes, model.state.restMinutes, model.state.longBreakMinutes ?? 0, model.state.countUp == true ? 720 : 0].max() ?? 25 }
     /// 下のボタン: 集中中は「一時停止」、止めたら「長押しで終える」と「再開」
     @ViewBuilder func controls(phase: String) -> some View {
         if model.paused {

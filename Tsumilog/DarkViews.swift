@@ -20,8 +20,6 @@ func wholeSecond(_ date: Date) -> Date { Date(timeIntervalSinceReferenceDate: da
 func clockText(_ seconds: Double, hours: Bool = true) -> String {
     let value = max(0, Int(seconds))
     if hours { return String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
-    // 1時間をこえたら、iPhone のタイマーと同じく 1:30:00 のように時間も出す
-    if value >= 3600 { return String(format: "%d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
     return String(format: "%02d:%02d", value / 60, value % 60)
 }
 func visibleRecords(_ state: StudyState, now: Date = Date()) -> [StudyRecord] {
@@ -50,6 +48,9 @@ struct RootView: View {
         // はじめての画面は、いちばん最初に開いたときだけ(そのあとは、許可がなくても出さない)
         if model.state.onboarded != true {
             OnboardingView().preferredColorScheme(appearanceIsDark(model.state.appearance, at: Date()) ? .dark : .light)
+        } else if model.state.needsHomeChoice {
+            HomeChoiceView()
+                .preferredColorScheme(appearanceIsDark(model.state.appearance, at: Date()) ? .dark : .light)
         } else { main }
     }
     /// 1つの画面(上のグラデーション + 背景)

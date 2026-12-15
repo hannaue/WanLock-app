@@ -2,7 +2,7 @@ import SwiftUI
 
 /// その日の集中時間でワンちゃんの大きさを決める(30分〜12時間)
 enum DogSize {
-    static let steps: [(Double, String)] = [(0.5, "30m"), (1, "1h"), (3, "3h"), (6, "6h"), (8, "8h"), (10, "10h"), (12, "12h")]
+    static let steps: [(Double, String)] = [(0.5, "30分"), (1, "1時間"), (3, "3時間"), (6, "6時間"), (8, "8時間"), (10, "10時間"), (12, "12時間")]
     static func scale(hours: Double) -> CGFloat? {
         guard let i = steps.lastIndex(where: { hours >= $0.0 }) else { return nil }
         return 0.55 + CGFloat(i) * 0.13
@@ -176,12 +176,12 @@ struct BlockLogInfo: View {
     }
 }
 
-/// 見本の時間の色: 水色 → 青 → 緑 → 黄緑 → 黄 → オレンジ → 赤 → ピンク → むらさき → 黒。
+/// Google Calendar を参考にした時間の色。
 enum StudyHeat {
     private static let raw: [(Double, Int, Int, Int)] = [
-        (0, 0xE2, 0xEA, 0xF1), (0.5, 0x96, 0xE0, 0xFF), (1, 0x31, 0xB0, 0xFF), (2, 0x2D, 0xB5, 0x68), (3, 0xB6, 0xD3, 0x44),
-        (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (6, 0xFF, 0x63, 0x54),
-        (7, 0xED, 0x59, 0x96), (8, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
+        (0, 0xE2, 0xEA, 0xF1), (0.5, 0x79, 0x86, 0xCB), (1, 0x03, 0x9B, 0xE5), (2, 0x33, 0xB6, 0x79), (3, 0x0B, 0x80, 0x43),
+        (4, 0xF6, 0xBF, 0x26), (5, 0xF4, 0x51, 0x1E), (6, 0xD5, 0x00, 0x00),
+        (7, 0xE6, 0x7C, 0x73), (8, 0x8E, 0x24, 0xAA), (10, 0x61, 0x61, 0x61),
     ]
     /// 白をまぜて淡くする(0 = そのまま、1 = まっ白)
     private static let paleness = 0.0
@@ -191,10 +191,9 @@ enum StudyHeat {
     static let rest = Color(red: 0xE2 / 255.0, green: 0xEA / 255.0, blue: 0xF1 / 255.0)
     /// カレンダーの1日の色: 勉強した日は虹色、勉強しなかったすぎた日は灰色、今日とこれからの日は nil
     static func dayColor(hours: Double, on day: Date) -> Color? {
-        if let c = color(hours: hours) { return c }
-        return day < Calendar.current.startOfDay(for: Date()) ? rest : nil
+        return color(hours: hours)
     }
-    static let labels: [(Double, String)] = [(0.5, "30分"), (2, "2h"), (4, "4h"), (6, "6h"), (8, "8h"), (10, "10h+")]
+    static let labels: [(Double, String)] = [(0.5, "30分"), (2, "2時間"), (4, "4時間"), (6, "6時間"), (8, "8時間"), (10, "10時間+")]
     static let legendStart = 0.5
     static let legendEnd = 10.0
     /// 少しでも勉強した日は色をつける(しなかった日は nil)。
@@ -205,7 +204,7 @@ enum StudyHeat {
         return Color(red: stop.r, green: stop.g, blue: stop.b)
     }
     /// 科目ごとのグラフの色(同じ虹色から、見分けやすい順に)
-    private static let subjectRaw: [(Int, Int, Int)] = [(0x31, 0xB0, 0xFF), (0x2D, 0xB5, 0x68), (0xFF, 0xCF, 0x33), (0xFF, 0xA2, 0x27), (0xB9, 0x4F, 0xD9), (0x96, 0xE0, 0xFF), (0xB6, 0xD3, 0x44)]
+    private static let subjectRaw: [(Int, Int, Int)] = [(0x03, 0x9B, 0xE5), (0x33, 0xB6, 0x79), (0xF6, 0xBF, 0x26), (0xF4, 0x51, 0x1E), (0x8E, 0x24, 0xAA), (0x79, 0x86, 0xCB), (0x0B, 0x80, 0x43)]
     static let subjectPalette: [Color] = subjectRaw.map { Color(red: pale($0.0), green: pale($0.1), blue: pale($0.2)) }
     static func subjectColors(_ totals: [(String, Double)]) -> [String: Color] {
         var map: [String: Color] = [:]

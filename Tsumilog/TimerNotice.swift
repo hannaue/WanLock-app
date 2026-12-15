@@ -42,7 +42,7 @@ struct TimerNoticeView: View {
                         }
                     }
                 }
-                Button { model.timerNotice = nil } label: {
+                Button { model.acknowledgeTimerNotice() } label: {
                     Text(notice == .rest ? "休憩する" : "確認しました").font(.title3.bold()).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 64).background(model.timerTint, in: Capsule())
                 }
@@ -59,22 +59,28 @@ struct TimerNotificationSettings: View {
     @EnvironmentObject var model: StudyModel
     @Environment(\.scenePhase) private var scene
     @State private var notificationsAllowed = true
+    @State private var alarmStatus = ""
     var body: some View {
         Section {
             Toggle("切り替わりの音", isOn: Binding(get: { model.state.sound != false }, set: { value in model.save { $0.sound = value } }))
             Toggle("切り替わりのバイブ", isOn: Binding(get: { model.state.vibration != false }, set: { value in model.save { $0.vibration = value } }))
+            if TimerAlarms.shared.supported {
+                Toggle("ロック中・消音中もアラームで鳴らす", isOn: Binding(get: { model.state.alarmSound != false }, set: { value in model.save { $0.alarmSound = value } }))
+                    .disabled(model.state.sound == false)
+            }
             Button("音・バイブを試す") { model.timerAlert() }
             if !notificationsAllowed { Text("通知がオフです。アプリを閉じている間のお知らせを受け取るには、通知を許可してください。").font(.footnote) }
             Button("iPhoneの通知設定を開く") {
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
             }
         } header: { Text("休憩のお知らせ") } footer: {
-            Text("休憩への切り替わりは、大きな画面でもお知らせします。サイレント中も振動に気づけるよう、iPhoneの「サウンドと触覚」でサイレント中の触覚をオンにしてください。アプリを閉じている間の音・振動は、iPhoneの設定に従います。")
+            Text("集中と休憩の終わりをお知らせします。iOS 26以降では、アラームを許可するとロック中・消音中にも音が鳴ります。\n" + alarmStatus)
         }
         .task { await checkNotifications() }
         .onChange(of: scene) { _, phase in if phase == .active { Task { await checkNotifications() } } }
     }
     private func checkNotifications() async {
+        alarmStatus = TimerAlarms.shared.statusText
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         notificationsAllowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
     }

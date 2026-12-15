@@ -19,7 +19,7 @@ func seriesTotals(_ pieces: [BarPiece]) -> [(String, Double)] {
 }
 func usageDuration(_ seconds: Double) -> String {
     let total = max(0, Int(seconds))
-    return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+    return "\(total / 3600)時間\(total / 60 % 60)分"
 }
 
 /// 棒グラフ(縦の点線・右の目盛り・平均の点線)。value は分
@@ -63,7 +63,7 @@ struct AppleBarChart: View {
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine().foregroundStyle(Color.wanText.opacity(0.2))
-                AxisValueLabel { if let v = value.as(Double.self) { Text(v >= 120 ? "\(Int(v / 60))h" : "\(Int(v))m").foregroundStyle(Color.wanText) } }
+                AxisValueLabel { if let v = value.as(Double.self) { Text(v >= 120 ? "\(Int(v / 60))時間" : "\(Int(v))分").foregroundStyle(Color.wanText) } }
             }
         }
         .frame(height: height)

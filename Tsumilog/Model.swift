@@ -11,6 +11,9 @@ import AudioToolbox
     @Published var authorized = false
     @Published var timerNotice: TimerNotice?
     private var feedbackTask: Task<Void, Never>?
+    private var notificationGeneration = 0
+    private var notificationObserver: NSObjectProtocol?
+    private var lastAlertIdentifier: String?
     /// その場の反応で、少しのあいだだけ出すワンちゃんの表情
     @Published var dogReaction: DogExpression?
     var dogTaps: [Date] = []
@@ -65,6 +68,10 @@ import AudioToolbox
         }
     }
     init() {
+        notificationObserver = NotificationCenter.default.addObserver(forName: .wanlockTimerNotification, object: nil, queue: .main) { [weak self] note in
+            guard let identifier = note.object as? String else { return }
+            Task { @MainActor in self?.receivedTimerNotification(identifier) }
+        }
         refresh()
         restoreBlockingSchedules()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -95,6 +102,7 @@ import AudioToolbox
     }
     /// alert: アプリを開いたまま集中や休憩の時間が来たら、音とバイブで知らせる
     func refresh(alert: Bool = false) {
+        let previousSession = state.session
         defer {
             lastRefresh = Date()
             lastModified = StudyDisk.modified
@@ -130,7 +138,10 @@ import AudioToolbox
                 if !quietPhaseChange {
                     if phase == "rest" { timerNotice = .rest }
                     else if lastPhase != "idle" { timerNotice = phase == "focus" ? .focus : .finished }
-                    if alert, lastPhase != "idle" { timerAlert() }
+                    if alert, lastPhase != "idle" {
+                        let boundary = previousSession.map { TimerNotificationBoundary(id: lastPhase == "focus" ? "focus-end" : "rest-end", date: lastPhase == "focus" ? $0.focusEnd : $0.restEnd, seriesID: $0.notificationSeries) }
+                        timerAlert(identifier: boundary?.requestIdentifier)
+                    }
                 }
                 quietPhaseChange = false
                 lastPhase = phase
@@ -143,9 +154,10 @@ import AudioToolbox
     func save(_ change: (inout StudyState) -> Void) {
         let previousSound = state.sound
         let previousVibration = state.vibration
+        let previousAlarm = state.alarmSound
         do { state = try StudyDisk.update(change); lastModified = StudyDisk.modified; AppIconController.shared.update(state); ThemeColors.save(state.timerColorHex); SocialModel.shared.push(state); CloudBackup.shared.save() }
         catch { self.error = "保存できませんでした。空き容量を確認してください。" }
-        if previousSound != state.sound || previousVibration != state.vibration {
+        if previousSound != state.sound || previousVibration != state.vibration || previousAlarm != state.alarmSound {
             feedbackTask?.cancel()
             if let session = state.session, session.pausedAt == nil {
                 Task { await notifications(for: session) }
@@ -201,10 +213,15 @@ import AudioToolbox
         if let running { center.stopMonitoring([DeviceActivityName(running.id.uuidString)]) }
         if quitEarly { react(.sulk, seconds: 4) }
         SocialModel.shared.push(state, force: true)   // 集中を途中でやめた: すねる
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
+        cancelTimerNotifications()
     }
     /// 時間が来たときの音とバイブ(アプリを開いているとき)。音はマナーモードでも鳴らす
-    func timerAlert() {
+    func timerAlert(identifier: String? = nil) {
+        if let identifier {
+            guard identifier != lastAlertIdentifier else { return }
+            lastAlertIdentifier = identifier
+            if TimerAlarms.shared.handles(identifier) { return }
+        }
         feedbackTask?.cancel()
         if state.sound != false { ChimePlayer.shared.play() }
         guard state.vibration != false else { return }
@@ -218,32 +235,79 @@ import AudioToolbox
         }
     }
     private var warnedNotifications = false
+    private var warnedAlarms = false
+    func acknowledgeTimerNotice() {
+        timerNotice = nil
+        feedbackTask?.cancel()
+        TimerAlarms.shared.acknowledge()
+    }
     func notifications(for session: StudySession) async {
-        let notifications = UNUserNotificationCenter.current()
         guard state.session?.id == session.id, state.session?.pausedAt == nil else { return }
+        notificationGeneration += 1
+        let generation = notificationGeneration
+        let notifications = UNUserNotificationCenter.current()
         do {
-            guard try await notifications.requestAuthorization(options: [.alert, .sound]) else {
-                // 通知が許可されていないと、アプリを閉じているときに時間が来ても知らせられない
-                if !warnedNotifications && (state.sound != false || state.vibration != false) {
-                    warnedNotifications = true
-                    error = "アプリを閉じているときにタイマーの終わりを音やバイブで知らせるには、設定アプリの「通知」でWanLockを許可してください。"
-                }
-                return
-            }
-            // 許可を待っている間に、停止・一時停止・再開された場合は古い時刻で通知しない。
+            let allowed = try await notifications.requestAuthorization(options: [.alert, .sound])
+            guard generation == notificationGeneration else { return }
             guard let current = state.session, current.id == session.id,
                   current.focusEnd == session.focusEnd, current.restEnd == session.restEnd,
                   current.pausedAt == nil else { return }
-            notifications.removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
-            for request in TimerNotifications.requests(for: current, sound: state.sound != false, vibration: state.vibration != false, autoRun: state.autoRun == true) {
+            let plan = TimerNotifications.plan(for: current, state: state)
+            let alarmError = await TimerAlarms.shared.schedule(plan, enabled: state.sound != false && state.alarmSound != false)
+            guard generation == notificationGeneration else { return }
+            if let alarmError, !warnedAlarms { error = alarmError; warnedAlarms = true }
+            if !allowed && TimerNotifications.alarmBackedIdentifiers.isEmpty && !warnedNotifications {
+                warnedNotifications = true
+                error = "終了のお知らせを受け取るには、iPhoneの設定でWanLockの通知またはアラームを許可してください。"
+            }
+            guard allowed else { return }
+            let requests = TimerNotifications.requests(for: current, sound: state.sound != false, vibration: state.vibration != false, autoRun: state.autoRun == true, state: state)
+            let wanted = Set(requests.map(\.identifier))
+            let pending = await notifications.pendingNotificationRequests()
+            guard generation == notificationGeneration else { return }
+            // 周回が変わっても、今まさに鳴る休憩終了のお知らせを消さない。
+            let stale = pending.filter { request in
+                guard TimerNotifications.isTimer(request.identifier), !wanted.contains(request.identifier) else { return false }
+                let deadline = request.content.userInfo["wanlockDeadline"] as? Double ?? .greatestFiniteMagnitude
+                return deadline > Date().timeIntervalSince1970 + 3
+            }.map(\.identifier)
+            notifications.removePendingNotificationRequests(withIdentifiers: stale)
+            for request in requests {
+                guard generation == notificationGeneration else { return }
                 try await notifications.add(request)
-                // add の待機中に停止された場合も、通知を残さない。
-                if state.session?.id != current.id || state.session?.pausedAt != nil {
-                    notifications.removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
+                if generation != notificationGeneration {
+                    let currentIDs = state.session.map { Set(TimerNotifications.plan(for: $0, state: state).map(\.requestIdentifier)) } ?? []
+                    if !currentIDs.contains(request.identifier) { notifications.removePendingNotificationRequests(withIdentifiers: [request.identifier]) }
                     return
                 }
             }
         } catch { self.error = "タイマーは開始しましたが、終了通知を設定できませんでした。" }
+    }
+    func cancelTimerNotifications(preserveDue: Bool = false) {
+        notificationGeneration += 1
+        let generation = notificationGeneration
+        TimerAlarms.shared.cancel(preserveAlerting: preserveDue)
+        Task {
+            let notifications = UNUserNotificationCenter.current()
+            let pending = await notifications.pendingNotificationRequests()
+            guard generation == notificationGeneration else { return }
+            let ids = pending.filter {
+                guard TimerNotifications.isTimer($0.identifier) else { return false }
+                let date = $0.content.userInfo["wanlockDeadline"] as? Double ?? .greatestFiniteMagnitude
+                return !preserveDue || date > Date().timeIntervalSince1970 + 3
+            }.map(\.identifier)
+            notifications.removePendingNotificationRequests(withIdentifiers: ids)
+        }
+    }
+    func restoreTimerNotifications() async {
+        if let session = state.session, session.pausedAt == nil { await notifications(for: session) }
+        else { cancelTimerNotifications(preserveDue: state.session == nil) }
+    }
+    private func receivedTimerNotification(_ identifier: String) {
+        refresh()
+        timerAlert(identifier: identifier)
+        if identifier.contains("rest-end") { timerNotice = state.phase(at: Date()) == "focus" ? .focus : .finished }
+        else if state.phase(at: Date()) == "rest" { timerNotice = .rest }
     }
     /// 一時停止(ブロックはそのまま。時間だけ止める)
     func pause() {
@@ -251,7 +315,7 @@ import AudioToolbox
         // 先に止めた時刻を記録してから、見張りを止める
         save { $0.session?.pausedAt = wholeSecond(Date()) }
         center.stopMonitoring([DeviceActivityName(session.id.uuidString)])
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
+        cancelTimerNotifications()
         react(.notice, seconds: 2)
     }
     /// 再開(止めていたぶん、終わりの時刻をうしろにずらす)

@@ -111,8 +111,7 @@ struct DogFace: View {
     @State private var fromPose: DogPose?
     @State private var toExpression: DogExpression?
     @State private var changedAt = Date.distantPast
-    /// いちばん新しく頼まれた表情(少し待ってから切り替える)
-    @State private var wanted: DogExpression?
+    @State private var settleTask: Task<Void, Never>?
     /// 押されたときに、前の「見る向き」から続けて動かすためのずれ
     @State private var lookYaw = 0.0
     @State private var lookPitch = 0.0
@@ -130,7 +129,7 @@ struct DogFace: View {
         Group {
             if (animated || transitioning) && visible && !reduceMotion && scenePhase == .active {
                 // 画面が出せるいちばん多いコマ数で(120Hzの画面なら毎秒120コマ)、動画のようになめらかに
-                TimelineView(.animation) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
                     let live = livePose(at: context.date)
                     canvas(pose: live.pose, time: context.date.timeIntervalSinceReferenceDate, progress: live.progress,
                            sway: animated ? 1 : sin(.pi * live.progress), live: true)
@@ -141,11 +140,17 @@ struct DogFace: View {
             }
         }
         // 出てくるときに大きさを変えたり、急に横を向いたりしない(大きさがばらばらに見えるため)
-        .onDisappear { visible = false }
+        .onDisappear {
+            visible = false
+            settleTask?.cancel()
+            settleTask = nil
+            transitioning = false
+        }
         .onAppear {
             visible = true
             // 今の表情を覚えておく(最初の切り替えから、なめらかに変わるように)
             if toExpression == nil { toExpression = target }
+            else if toExpression != target { begin(target, at: Date()) }
         }
         .onChange(of: look) { old, new in
             // 押された時刻を基準にする(重ねた2匹のワンちゃんが、まったく同じに動くように)
@@ -155,22 +160,11 @@ struct DogFace: View {
             lookPitch = rest.pitch
             lookAt = at
             transitioning = true
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64((Self.lookTime + 0.1) * 1_000_000_000))
-                settle()
-            }
+            scheduleSettle()
         }
         .onChange(of: target) { old, newValue in
             if toExpression == nil { toExpression = old }
-            wanted = newValue
-            // 切り替えを始める時刻は、ここで決める(待ち時間のずれで、重ねた2匹がずれないように)
-            let start = Date().addingTimeInterval(0.2)
-            // 少しだけ待って、そのあいだに何度も変わったら最後の表情だけにする(行ったり来たりでがたつかないように)
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 200_000_000)
-                guard wanted == newValue else { return }
-                begin(newValue, at: start)
-            }
+            begin(newValue, at: Date())
         }
         .accessibilityHidden(true)
     }
@@ -182,8 +176,17 @@ struct DogFace: View {
         toExpression = newValue
         changedAt = start
         transitioning = true
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.1) * 1_000_000_000))
+        scheduleSettle()
+    }
+    /// 終了待ちは常に1つ。連打前の処理が新しい動きを止めないようにする。
+    private func scheduleSettle() {
+        settleTask?.cancel()
+        let end = max(lookAt.addingTimeInterval(Self.lookTime), changedAt.addingTimeInterval(Self.duration))
+        let delay = max(0, end.timeIntervalSinceNow) + 0.05
+        settleTask = Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+            catch { return }
+            guard !Task.isCancelled, visible else { return }
             settle()
         }
     }
@@ -255,7 +258,7 @@ struct DogFace: View {
 }
 
 /// WanLock のワンちゃんの色
-let wanLockBlue = Color(red: 0.012, green: 0.671, blue: 1.0)
+let wanLockBlue = Color(red: 3.0 / 255, green: 155.0 / 255, blue: 229.0 / 255)
 
 // MARK: - 描画
 
@@ -574,10 +577,12 @@ struct DogHop {
 /// 押したところへワンちゃんが顔を向けて、ぴょんと跳ねる(中のワンちゃん全部が同じほうを向く)
 struct LookOnTap: ViewModifier {
     var action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var look: DogLook?
     @State private var size: CGSize = .zero
     @State private var hops = 0
     @State private var lastHop = Date.distantPast
+    @State private var lastTap = Date.distantPast
     /// 跳ねはじめたときに、押された側(跳ねている途中で向きが変わらないように)
     @State private var side = 1.0
     func body(content: Content) -> some View {
@@ -622,9 +627,11 @@ struct LookOnTap: ViewModifier {
             .onTapGesture(coordinateSpace: .local) { p in
                 let w = max(1, size.width), h = max(1, size.height)
                 let now = Date()
+                guard now.timeIntervalSince(lastTap) >= 0.08 else { return }
+                lastTap = now
                 look = DogLook(x: max(-1, min(1, (p.x / w - 0.5) * 2)), y: max(-1, min(1, (p.y / h - 0.5) * 2)), at: now)
                 // 跳ねている途中で続けて押されても、最初から跳ね直さない(がくっと戻って見えるため)
-                if now.timeIntervalSince(lastHop) > 0.95 {
+                if !reduceMotion && now.timeIntervalSince(lastHop) > 1.3 {
                     lastHop = now
                     side = (look?.x ?? 0) >= 0 ? 1.0 : -1.0
                     hops += 1

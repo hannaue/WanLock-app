@@ -45,11 +45,10 @@ struct HomeView: View {
                     if rules.isEmpty && (model.state.limits ?? []).isEmpty {
                         Text("「ブロックを追加」の＋で、時間帯ブロックや使いすぎブロックを作れます").font(.footnote).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center).padding(.top, 6)
                     }
-                    Text("ホームに表示する内容").font(.title3.bold()).foregroundStyle(Color.wanText).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    HomeSummaryOptions()
-                    if model.state.selectedHomeSummary == .screenTime {
+                    if model.state.selectedHomeSummary.showsScreenTime {
                         usageCard
-                    } else {
+                    }
+                    if model.state.selectedHomeSummary.showsStudy {
                         WeeklyStudySummary()
                     }
                 }.padding(20)

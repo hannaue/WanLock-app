@@ -13,7 +13,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
     /// アプリを開いているときも、タイマーの通知を上に出す(音とバイブはアプリが自分で鳴らす)
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list])
+        let identifier = notification.request.identifier
+        if TimerNotifications.isTimer(identifier) {
+            Task { @MainActor in NotificationCenter.default.post(name: .wanlockTimerNotification, object: identifier) }
+            completionHandler([.banner, .list])
+        } else { completionHandler([.banner, .list, .sound]) }
     }
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if let item = options.shortcutItem { QuickActions.shared.pending = item.type }
@@ -43,11 +47,11 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
             RootView().environmentObject(model)
                 .tint(Color.themeAccent).foregroundStyle(Color.wanText)
                 .onChange(of: scene) { _, phase in
-                    if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); OpenCounter.record("wanlock"); Task { await model.restoreAuthorizationIfNeeded(); await CloudBackup.shared.restoreIfNeeded(into: model) } }
+                    if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); OpenCounter.record("wanlock"); Task { await model.restoreAuthorizationIfNeeded(); await model.restoreTimerNotifications(); await CloudBackup.shared.restoreIfNeeded(into: model) } }
                     // 閉じるときは、すぐ iCloud にとっておく
                     if phase == .background { CloudBackup.shared.save(force: true) }
                 }
-                .task { await model.restoreAuthorizationIfNeeded(); await CloudBackup.shared.restoreIfNeeded(into: model) }
+                .task { await model.restoreAuthorizationIfNeeded(); await model.restoreTimerNotifications(); await CloudBackup.shared.restoreIfNeeded(into: model) }
                 .alert("確認してください", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
                     Button("閉じる", role: .cancel) { model.error = nil }
                 } message: { Text(model.error ?? "") }
