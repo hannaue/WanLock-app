@@ -96,6 +96,9 @@ struct RootView: View {
             .onAppear { if model.state.session != nil { tab = 4 } }
             .sheet(isPresented: $settings) { NavigationStack { SettingsView() } }
             .sheet(isPresented: $noDelete) { NoDeleteSheet() }
+            .fullScreenCover(item: $model.timerNotice) { notice in
+                TimerNoticeView(notice: notice).environmentObject(model)
+            }
             .onReceive(actions.$pending) { action in
                 guard let action else { return }
                 actions.pending = nil

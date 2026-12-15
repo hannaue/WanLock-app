@@ -33,6 +33,15 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                HomeSummaryOptions().listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                Toggle("友達とのランキングを表示", isOn: Binding(
+                    get: { model.state.showsRanking },
+                    set: { value in model.save { $0.rankingEnabled = value } }))
+            } header: { Text("ホーム・ランキング") } footer: {
+                Text("ホームを下にスクロールしたときに表示する内容です。ランキングをオフにしても、友達の記録は見られます。")
+            }
+            TimerNotificationSettings()
+            Section {
                 Picker("外観", selection: Binding(get: { model.state.appearance ?? "auto" }, set: { value in model.save { $0.appearance = value } })) {
                     Text("自動").tag("auto"); Text("白").tag("light"); Text("黒").tag("dark")
                 }

@@ -9,6 +9,8 @@ import AudioToolbox
     @Published var state = StudyState()
     @Published var error: String?
     @Published var authorized = false
+    @Published var timerNotice: TimerNotice?
+    private var feedbackTask: Task<Void, Never>?
     /// その場の反応で、少しのあいだだけ出すワンちゃんの表情
     @Published var dogReaction: DogExpression?
     var dogTaps: [Date] = []
@@ -123,7 +125,11 @@ import AudioToolbox
             CloudBackup.shared.save()
             let phase = state.phase(at: Date())
             if phase != lastPhase {
-                if alert, lastPhase != "idle", !quietPhaseChange { timerAlert() }
+                if !quietPhaseChange {
+                    if phase == "rest" { timerNotice = .rest }
+                    else if lastPhase != "idle" { timerNotice = phase == "focus" ? .focus : .finished }
+                    if alert, lastPhase != "idle" { timerAlert() }
+                }
                 quietPhaseChange = false
                 lastPhase = phase
                 NoisePlayer.shared.update(noise: state.noise, playing: phase == "focus")
@@ -133,8 +139,16 @@ import AudioToolbox
         catch { self.error = "記録を読み込めませんでした。再起動しても続く場合は、記録を消さずにお問い合わせください。" }
     }
     func save(_ change: (inout StudyState) -> Void) {
+        let previousSound = state.sound
+        let previousVibration = state.vibration
         do { state = try StudyDisk.update(change); lastModified = StudyDisk.modified; AppIconController.shared.update(state); ThemeColors.save(state.timerColorHex); SocialModel.shared.push(state); CloudBackup.shared.save() }
         catch { self.error = "保存できませんでした。空き容量を確認してください。" }
+        if previousSound != state.sound || previousVibration != state.vibration {
+            feedbackTask?.cancel()
+            if let session = state.session, session.pausedAt == nil {
+                Task { await notifications(for: session) }
+            }
+        }
     }
     func authorize() async {
         do {
@@ -145,6 +159,7 @@ import AudioToolbox
     }
     func start() async {
         guard state.session == nil else { return }
+        timerNotice = nil
         if state.restrictions && !authorized { error = "アプリ制限を使うには、設定からスクリーンタイムを許可してください。"; return }
         let oldTimers = center.activities.filter { name in !["block.", "limit.", "unblock."].contains { name.rawValue.hasPrefix($0) } }
         if !oldTimers.isEmpty { center.stopMonitoring(oldTimers) }
@@ -161,6 +176,8 @@ import AudioToolbox
         await notifications(for: session)
     }
     func stop() {
+        timerNotice = nil
+        feedbackTask?.cancel()
         let quitEarly = state.phase(at: Date()) == "focus" && state.session?.countUp != true
         let running = state.session
         // 先に記録してから見張りを止める(止めたときに、見張りが「最後まで集中した」と記録しないように)
@@ -169,19 +186,26 @@ import AudioToolbox
         if let running { center.stopMonitoring([DeviceActivityName(running.id.uuidString)]) }
         if quitEarly { react(.sulk, seconds: 4) }
         SocialModel.shared.push(state, force: true)   // 集中を途中でやめた: すねる
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-end", "rest-end"])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
     }
     /// 時間が来たときの音とバイブ(アプリを開いているとき)。音はマナーモードでも鳴らす
     func timerAlert() {
+        feedbackTask?.cancel()
         if state.sound != false { ChimePlayer.shared.play() }
-        if state.vibration != false {
-            AudioServicesPlayAlertSound(kSystemSoundID_Vibrate)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) }
+        guard state.vibration != false else { return }
+        feedbackTask = Task { [weak self] in
+            for pulse in 0..<3 {
+                if pulse > 0 { try? await Task.sleep(nanoseconds: 800_000_000) }
+                guard !Task.isCancelled, self?.state.vibration != false,
+                      UIApplication.shared.applicationState == .active else { return }
+                AudioServicesPlayAlertSound(kSystemSoundID_Vibrate)
+            }
         }
     }
     private var warnedNotifications = false
     func notifications(for session: StudySession) async {
         let notifications = UNUserNotificationCenter.current()
+        guard state.session?.id == session.id, state.session?.pausedAt == nil else { return }
         do {
             guard try await notifications.requestAuthorization(options: [.alert, .sound]) else {
                 // 通知が許可されていないと、アプリを閉じているときに時間が来ても知らせられない
@@ -191,13 +215,18 @@ import AudioToolbox
                 }
                 return
             }
-            guard session.countUp != true else { return }
-            let auto = state.autoRun == true
-            for (id, title, body, date) in [("focus-end", "休憩の時間です", "学習時間を記録しました。", session.focusEnd), ("rest-end", "休憩が終わりました", auto ? "次の集中が始まります。" : "次の勉強を始められます。", session.restEnd)] {
-                let content = UNMutableNotificationContent(); content.title = title; content.body = body
-                // 音かバイブがオンなら鳴らす(通知は、音をつけないとバイブもしない。マナーモードのときはバイブだけになる)
-                if state.sound != false || state.vibration != false { content.sound = .default }
-                try await notifications.add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)))
+            // 許可を待っている間に、停止・一時停止・再開された場合は古い時刻で通知しない。
+            guard let current = state.session, current.id == session.id,
+                  current.focusEnd == session.focusEnd, current.restEnd == session.restEnd,
+                  current.pausedAt == nil else { return }
+            notifications.removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
+            for request in TimerNotifications.requests(for: current, sound: state.sound != false, vibration: state.vibration != false, autoRun: state.autoRun == true) {
+                try await notifications.add(request)
+                // add の待機中に停止された場合も、通知を残さない。
+                if state.session?.id != current.id || state.session?.pausedAt != nil {
+                    notifications.removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
+                    return
+                }
             }
         } catch { self.error = "タイマーは開始しましたが、終了通知を設定できませんでした。" }
     }
@@ -207,7 +236,7 @@ import AudioToolbox
         // 先に止めた時刻を記録してから、見張りを止める
         save { $0.session?.pausedAt = wholeSecond(Date()) }
         center.stopMonitoring([DeviceActivityName(session.id.uuidString)])
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-end", "rest-end"])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
         react(.notice, seconds: 2)
     }
     /// 再開(止めていたぶん、終わりの時刻をうしろにずらす)

@@ -8,6 +8,7 @@ final class Monitor: DeviceActivityMonitor {
             var next: StudySession?
             var restMinutes = 5
             var sound = true
+            var vibration = true
             try StudyDisk.update(endingSchedule: ended && activity.rawValue.hasPrefix("block.") ? activity.rawValue : nil) {
                 if activity.rawValue.hasPrefix("unblock.") {
                     // 一時的な解除の時間が来たら、ブロックを戻す(見張りが始まったときは何もしない)
@@ -29,6 +30,7 @@ final class Monitor: DeviceActivityMonitor {
                         next = started
                         restMinutes = $0.restLength(cycle: started.cycle ?? 1)
                         sound = $0.sound != false
+                        vibration = $0.vibration != false
                         return
                     }
                 }
@@ -37,10 +39,16 @@ final class Monitor: DeviceActivityMonitor {
             }
             if let next {
                 try? StudyDisk.monitor(next, restMinutes: restMinutes)
+                // 2周目以降も、次の休憩の始まり・終わりを知らせる。
+                let notifications = UNUserNotificationCenter.current()
+                notifications.removePendingNotificationRequests(withIdentifiers: TimerNotifications.identifiers)
+                for request in TimerNotifications.requests(for: next, sound: sound, vibration: vibration, autoRun: true) {
+                    notifications.add(request)
+                }
                 let content = UNMutableNotificationContent()
                 content.title = "次の集中を始めました"
                 content.body = "休憩が終わりました。もう一度がんばろう。"
-                if sound { content.sound = .default }
+                if sound || vibration { content.sound = .default }
                 UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "auto-" + next.id.uuidString, content: content, trigger: nil))
             }
         } catch { StudyDisk.shield.clearAllSettings(); StudyDisk.scheduledShield.clearAllSettings() }

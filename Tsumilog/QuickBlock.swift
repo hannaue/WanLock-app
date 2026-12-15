@@ -566,10 +566,7 @@ struct FocusSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("お知らせ") {
-                    Toggle(isOn: flag(\.sound, default: true)) { Label("音", systemImage: "bell") }
-                    Toggle(isOn: flag(\.vibration, default: true)) { Label("バイブ", systemImage: "iphone.radiowaves.left.and.right") }
-                }
+                TimerNotificationSettings()
                 Section {
                     Picker(selection: flag(\.countUp, default: false)) {
                         Text("カウントダウン").tag(false); Text("ストップウォッチ").tag(true)

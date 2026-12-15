@@ -26,6 +26,16 @@ struct StudySession: Codable {
     var cycle: Int?
     /// 一時停止した時刻(止めているあいだは時間が進まない)
     var pausedAt: Date?
+    /// 過ぎた時刻を「1秒後」にずらして通知しない。一時停止・数え上げ中も通知しない。
+    func notificationBoundaries(at now: Date) -> [TimerNotificationBoundary] {
+        guard countUp != true, pausedAt == nil else { return [] }
+        var boundaries: [TimerNotificationBoundary] = []
+        if focusFinished != true && focusEnd > now && restEnd > focusEnd {
+            boundaries.append(.init(id: "focus-end", date: focusEnd))
+        }
+        if restEnd > now { boundaries.append(.init(id: "rest-end", date: restEnd)) }
+        return boundaries
+    }
     func remainingFraction(at now: Date) -> Double {
         let resting = now >= focusEnd || focusFinished == true
         let beginning = resting ? focusEnd : start
@@ -34,6 +44,10 @@ struct StudySession: Codable {
         guard duration > 0 else { return 0 }
         return min(1, max(0, ending.timeIntervalSince(now) / duration))
     }
+}
+struct TimerNotificationBoundary: Equatable {
+    var id: String
+    var date: Date
 }
 struct BlockingSchedule: Codable, Identifiable {
     var id = UUID()
@@ -56,6 +70,13 @@ struct BlockingSchedule: Codable, Identifiable {
         let previous = weekday == 1 ? 7 : weekday - 1
         return minute < endMinute && weekdays.contains(previous)
     }
+}
+enum HomeSummary: String, Codable, CaseIterable, Identifiable {
+    case study, screenTime
+    var id: String { rawValue }
+    var title: String { self == .study ? "今週の勉強時間" : "スクリーンタイム" }
+    var detail: String { self == .study ? "勉強した時間を積み重ねたい" : "スマホの使いすぎを減らしたい" }
+    var symbol: String { self == .study ? "chart.bar" : "hourglass" }
 }
 struct StudyState: Codable {
     var records: [StudyRecord] = []
@@ -101,6 +122,11 @@ struct StudyState: Codable {
     var social: SocialInfo?
     /// はじめての画面を終えたか
     var onboarded: Bool?
+    /// 古い記録は、これまでどおり勉強時間・ランキングなしで開く。
+    var homeSummary: HomeSummary?
+    var rankingEnabled: Bool?
+    var selectedHomeSummary: HomeSummary { homeSummary ?? .study }
+    var showsRanking: Bool { rankingEnabled == true }
     /// 「集中中はすべてのアプリをブロック(使うアプリだけ自分で選ぶ)」に切り替えたか
     var blockAllDefault: Bool?
     /// 今ブロック中の使いすぎブロック
