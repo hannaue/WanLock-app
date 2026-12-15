@@ -160,6 +160,18 @@ import AudioToolbox
             restoreBlockingSchedules()
         } catch { self.error = "スクリーンタイムの許可を取得できませんでした。実機と配布権限の設定を確認してください。" }
     }
+    private var restoringAuthorization = false
+    /// 起動直後の未確定状態を解消してから、保存済みの予定を復元する。
+    func restoreAuthorizationIfNeeded() async {
+        guard state.onboarded == true, !restoringAuthorization else { return }
+        guard AuthorizationCenter.shared.authorizationStatus == .notDetermined else {
+            restoreBlockingSchedules()
+            return
+        }
+        restoringAuthorization = true
+        defer { restoringAuthorization = false }
+        await authorize()
+    }
     func start() async {
         guard state.session == nil else { return }
         timerNotice = nil

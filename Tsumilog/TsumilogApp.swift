@@ -43,11 +43,11 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
             RootView().environmentObject(model)
                 .tint(Color.themeAccent).foregroundStyle(Color.wanText)
                 .onChange(of: scene) { _, phase in
-                    if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); OpenCounter.record("wanlock"); Task { await CloudBackup.shared.restoreIfNeeded(into: model) } }
+                    if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); OpenCounter.record("wanlock"); Task { await model.restoreAuthorizationIfNeeded(); await CloudBackup.shared.restoreIfNeeded(into: model) } }
                     // 閉じるときは、すぐ iCloud にとっておく
                     if phase == .background { CloudBackup.shared.save(force: true) }
                 }
-                .task { await CloudBackup.shared.restoreIfNeeded(into: model) }
+                .task { await model.restoreAuthorizationIfNeeded(); await CloudBackup.shared.restoreIfNeeded(into: model) }
                 .alert("確認してください", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
                     Button("閉じる", role: .cancel) { model.error = nil }
                 } message: { Text(model.error ?? "") }
