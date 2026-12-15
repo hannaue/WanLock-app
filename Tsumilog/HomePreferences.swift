@@ -8,7 +8,7 @@ struct HomeSummaryOptions: View {
                 ForEach(HomeSummary.allCases) { option in
                     let selected = model.state.selectedHomeSummary == option
                     Button {
-                        model.save { $0.homeSummary = option }
+                        model.save { $0.homeSummary = option; $0.homeChoiceConfirmed = true }
                     } label: {
                         HStack(spacing: 14) {
                             Image(systemName: option.symbol).font(.title2).frame(width: 32)
