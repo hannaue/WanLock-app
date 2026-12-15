@@ -155,13 +155,11 @@ struct FocusHeader: View {
     let title: String
     @State private var settings = false
     var body: some View {
-        HStack {
-            Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer()
+        PageHeader(title) {
             Button { settings = true } label: {
                 Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
             }.accessibilityLabel("設定")
-        }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+        }
             .sheet(isPresented: $settings) { NavigationStack { SettingsView() } }
     }
 }

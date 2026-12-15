@@ -120,16 +120,14 @@ struct MemoListView: View {
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                HStack {
-                    Text("メモ").font(.largeTitle.bold()).foregroundStyle(Color.wanText).lineLimit(1)
-                    Spacer()
+                PageHeader("メモ") {
                     Button { Task { await sharing.refresh(showErrors: true) } } label: {
                         Image(systemName: "arrow.clockwise").font(.title3).foregroundStyle(Color.wanText).frame(width: 44, height: 50)
                     }.accessibilityLabel("共有メモを更新").disabled(sharing.refreshing)
                     Button { path.append(store.newPage()) } label: {
                         Image(systemName: "square.and.pencil").font(.title3.bold()).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
                     }.accessibilityLabel("新しいメモ")
-                }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+            }
                 if store.pages.isEmpty && sharing.received.isEmpty {
                     VStack(spacing: 14) {
                         Image(systemName: "note.text").font(.system(size: 44)).foregroundStyle(Color.wanMuted)

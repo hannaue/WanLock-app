@@ -18,17 +18,12 @@ struct HomeView: View {
     var rules: [BlockingSchedule] { (model.state.schedules ?? []).sorted { $0.startMinute < $1.startMinute } }
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                // 押すと、日付の帯が今日に戻る
-                Button { withAnimation(.snappy) { selectedDay = Calendar.current.startOfDay(for: Date()) } } label: {
-                    Text("WanLock").font(.largeTitle.bold()).foregroundStyle(Color.wanText)
-                }.buttonStyle(.plain).accessibilityHint("今日の日付に戻る")
-                Spacer()
+            PageHeader("WanLock", titleHint: "今日の日付に戻る", titleAction: { withAnimation(.snappy) { selectedDay = Calendar.current.startOfDay(for: Date()) } }) {
                 Button { refreshID = UUID(); model.refresh() } label: { Image(systemName: "arrow.clockwise").font(.title3.bold()).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle()) }.accessibilityLabel("更新")
                 Button { settings = true } label: {
                     Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
                 }.accessibilityLabel("設定")
-            }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+            }
             ScrollView {
                 VStack(spacing: 18) {
                     DayScroller(selected: $selectedDay).padding(.horizontal, -20)
