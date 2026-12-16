@@ -19,8 +19,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let identifier = notification.request.identifier
         if TimerNotifications.isTimer(identifier) {
-            Task { @MainActor in NotificationCenter.default.post(name: .wanlockTimerNotification, object: identifier) }
-            completionHandler([])
+            Task { @MainActor in
+                NotificationCenter.default.post(name: .wanlockTimerNotification, object: identifier)
+                completionHandler(UIApplication.shared.applicationState == .active ? [] : [.banner, .list, .sound])
+            }
         } else { completionHandler([.banner, .list, .sound]) }
     }
     func application(_ application: UIApplication, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
@@ -60,7 +62,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
                 .environment(\.locale, Locale(identifier: "ja_JP"))
                 .tint(Color.themeAccent).foregroundStyle(Color.wanText)
                 .onChange(of: scene) { _, phase in
-                    if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); OpenCounter.record("wanlock"); Task { await model.restoreAuthorizationIfNeeded(); await model.restoreTimerNotifications(); await CloudBackup.shared.restoreIfNeeded(into: model) } }
+                    if phase == .active { model.refresh(); model.restoreBlockingSchedules(); model.greetDog(); Task { await model.restoreAuthorizationIfNeeded(); await model.restoreTimerNotifications(); await CloudBackup.shared.restoreIfNeeded(into: model) } }
                     // 閉じるときは、すぐ iCloud にとっておく
                     if phase == .background { CloudBackup.shared.save(force: true) }
                 }
@@ -72,24 +74,3 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 }
 
-/// アプリを開いた回数を、自分のまとめページ(site-counter)に数える。
-/// 送るのはアプリの名前と「この iPhone で今日はじめて開いたか」だけ。名前や ID は送らない。
-enum OpenCounter {
-    static func record(_ app: String) {
-        #if !DEBUG
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
-        let c = calendar.dateComponents([.year, .month, .day], from: Date())
-        let today = String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-        let key = "openCounterDay"
-        let first = UserDefaults.standard.string(forKey: key) != today
-        if first { UserDefaults.standard.set(today, forKey: key) }
-        guard let url = URL(string: "https://site-counter.site-counter.workers.dev/app") else { return }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["a": app, "n": first ? 1 : 0])
-        URLSession.shared.dataTask(with: request).resume()
-        #endif
-    }
-}
