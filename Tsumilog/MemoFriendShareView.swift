@@ -92,7 +92,7 @@ struct MemoShareLinkView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("友達から届いた招待リンク") {
+                Section {
                     TextField("リンクを貼り付ける", text: $text).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     Button {
                         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { sharing.problem = "招待リンクを確認してください。"; return }
@@ -105,7 +105,8 @@ struct MemoShareLinkView: View {
                     } label: {
                         HStack { Text("共有メモを受け取る"); Spacer(); if accepting { ProgressView() } }
                     }.disabled(text.isEmpty || accepting)
-                } footer: { Text("共有する側で、あなたを共有先に追加してもらってください。") }
+                } header: { Text("友達から届いた招待リンク") }
+                footer: { Text("共有する側で、あなたを共有先に追加してもらってください。") }
             }
             .navigationTitle("共有メモを受け取る").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() }.disabled(accepting) } }
