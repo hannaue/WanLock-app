@@ -143,7 +143,7 @@ struct QuickBlockView: View {
         }.padding(.horizontal, 20)
     }
     private var timerBottomPadding: CGFloat {
-        if #available(iOS 18.0, *) { return 24 }
+        if #available(iOS 18.0, *) { return 36 }
         return 94
     }
     // どちらも12時間ぶんの桁数を確保し、モードで数字の大きさを変えない。

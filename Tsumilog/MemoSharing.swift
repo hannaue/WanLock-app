@@ -153,7 +153,13 @@ enum MemoSharingPresentation: Identifiable {
             let result = try await database.modifyRecords(saving: [record, share], deleting: [], savePolicy: .changedKeys, atomically: true)
             try verifyAccount(generation)
             for saved in result.saveResults.values { _ = try saved.get() }
-            guard let savedShare = try result.saveResults[share.recordID]?.get() as? CKShare else { throw MemoSharingError.invalid }
+            guard var savedShare = try result.saveResults[share.recordID]?.get() as? CKShare else { throw MemoSharingError.invalid }
+            if savedShare.url == nil {
+                guard let fetched = try await database.record(for: savedShare.recordID) as? CKShare else { throw MemoSharingError.invalid }
+                try verifyAccount(generation)
+                savedShare = fetched
+            }
+            guard savedShare.url != nil else { throw MemoSharingError.invalid }
             owned.insert(page.id); pendingDeletes.remove(page.id); saveOwned()
             guard MemoStore.shared.page(page.id) != nil else { deleteSharedCopy(page.id); return nil }
             guard let account else { throw MemoSharingError.accountChanged }
@@ -222,7 +228,7 @@ enum MemoSharingPresentation: Identifiable {
             let generation = accountRevision
             _ = try await container.accept(metadata)
             try verifyAccount(generation)
-            let record = try await container.sharedCloudDatabase.record(for: root)
+            let record = try await sharedRoot(root, generation: generation)
             try verifyAccount(generation)
             let sender = Self.senderName(metadata.ownerIdentity)
             let note = try Self.note(from: record, sender: sender)
@@ -230,6 +236,16 @@ enum MemoSharingPresentation: Identifiable {
             if present { presentation = .received(note.id) }
         } catch { problem = message(for: error, action: "メモの受け取り") }
         QuickActions.shared.pending = "memos"
+    }
+    private func sharedRoot(_ id: CKRecord.ID, generation: Int) async throws -> CKRecord {
+        for attempt in 0..<3 {
+            do { return try await container.sharedCloudDatabase.record(for: id) }
+            catch let error as CKError where error.code == .unknownItem && attempt < 2 {
+                try await Task.sleep(for: .milliseconds(300 * (attempt + 1)))
+                try verifyAccount(generation)
+            }
+        }
+        throw MemoSharingError.invalid
     }
     func refresh(showErrors: Bool = false) async {
         guard !refreshing else { return }

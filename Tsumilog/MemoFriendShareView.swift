@@ -1,4 +1,5 @@
 import SwiftUI
+import CloudKit
 
 struct MemoFriendShareView: View {
     let page: MemoPage
