@@ -164,6 +164,7 @@ struct FriendsView: View {
     @ObservedObject var social = SocialModel.shared
     @State private var tab = 0
     @State private var socialPage = 0
+    @State private var pageHeights: [Int: CGFloat] = [:]
     @State private var adding = false
     @State private var codeText = ""
     @State private var addMessage: String?
@@ -183,20 +184,31 @@ struct FriendsView: View {
                 }
             }
             if let info {
-                Group {
-                    if model.state.showsRanking {
-                        VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        MyShareCard(info: info)
+                        if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
+                        if model.state.showsRanking {
                             Picker("表示する内容", selection: $socialPage) {
                                 Text("友達").tag(0)
                                 Text("週間ランキング").tag(1)
-                            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 8)
+                            }.pickerStyle(.segmented)
                             TabView(selection: $socialPage) {
-                                friendsPage(info: info).tag(0)
-                                weeklyRankingPage.tag(1)
-                            }.tabViewStyle(.page(indexDisplayMode: .never))
-                        }
-                    } else { friendsPage(info: info) }
+                                measuredPage(timeline, page: 0).tag(0)
+                                measuredPage(weeklyRankingContent, page: 1).tag(1)
+                            }
+                            .tabViewStyle(.page(indexDisplayMode: .never))
+                            .frame(height: pageHeights[socialPage] ?? 360)
+                            .onPreferenceChange(SocialPageHeightKey.self) { heights in
+                                for (page, height) in heights where height.isFinite && height > 1 {
+                                    if abs((pageHeights[page] ?? 0) - height) > 1 { pageHeights[page] = height }
+                                }
+                            }
+                        } else { timeline }
+                    }.padding(20)
                 }
+                .refreshable { await social.refresh(visibleCodes) }
+                .contentMargins(.bottom, 110, for: .scrollContent)
                 .task { social.push(model.state, force: true); await social.refresh(visibleCodes) }
                 .onChange(of: model.state.showsRanking) { _, shown in if !shown { socialPage = 0 } }
             } else {
@@ -281,25 +293,21 @@ struct FriendsView: View {
             }
         }
     }
-    func friendsPage(info: SocialInfo) -> some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                MyShareCard(info: info)
-                if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
-                timeline
-            }.padding(20)
-        }.refreshable { await social.refresh(visibleCodes) }
-            .contentMargins(.bottom, 110, for: .scrollContent)
+    private func measuredPage<Content: View>(_ content: Content, page: Int) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { geometry in
+                Color.clear.preference(key: SocialPageHeightKey.self, value: [page: geometry.size.height])
+            })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    var weeklyRankingPage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("週間ランキング").font(.headline).foregroundStyle(Color.wanText)
-                Text("過去7日間の勉強時間").font(.caption).foregroundStyle(Color.wanMuted)
-                ranking
-            }.padding(20)
-        }.refreshable { await social.refresh(visibleCodes) }
-            .contentMargins(.bottom, 110, for: .scrollContent)
+    var weeklyRankingContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("週間ランキング").font(.headline).foregroundStyle(Color.wanText)
+            Text("過去7日間の勉強時間").font(.caption).foregroundStyle(Color.wanMuted)
+            ranking
+        }
     }
     var ranking: some View {
         let people = visibleCodes.compactMap { social.profiles[$0] }.sorted {
@@ -759,5 +767,12 @@ struct FriendReport: View {
                 if profile.posts.isEmpty { Text("まだ記録がありません").foregroundStyle(Color.wanMuted).padding(.vertical, 10) }
             }
         }.padding(18).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+private struct SocialPageHeightKey: PreferenceKey {
+    static let defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
     }
 }
