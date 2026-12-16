@@ -78,8 +78,11 @@ struct BlockingSchedule: Codable, Identifiable {
 enum HomeSummary: String, Codable, CaseIterable, Identifiable {
     case study, screenTime, both
     var id: String { rawValue }
-    var title: String { self == .both ? "両方" : self == .study ? "勉強時間のグラフ" : "スクリーンタイム" }
-    var detail: String { self == .both ? "スマホの使用時間と勉強時間を両方見る" : self == .study ? "今週、何時間勉強したかを見る" : "スマホを使った時間を見る" }
+    static let chartOptions: [HomeSummary] = [.screenTime, .study]
+    /// 以前の「両方」はデータを残したまま、統計から切り替えられる形にする。
+    var chartSelection: HomeSummary { self == .screenTime ? .screenTime : .study }
+    var title: String { self == .both ? "両方" : self == .study ? "統計" : "スクリーンタイム" }
+    var detail: String { self == .both ? "ホームのボタンで表示を切り替える" : self == .study ? "勉強時間を日・週のグラフで見る" : "スマホを使った時間を見る" }
     var symbol: String { self == .both ? "square.grid.2x2" : self == .study ? "chart.bar" : "hourglass" }
     var showsStudy: Bool { self != .screenTime }
     var showsScreenTime: Bool { self != .study }

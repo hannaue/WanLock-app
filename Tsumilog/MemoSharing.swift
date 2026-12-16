@@ -12,10 +12,12 @@ struct PreparedMemoShare: Identifiable {
 }
 
 enum MemoSharingPresentation: Identifiable {
+    case choose(MemoPage)
     case send(PreparedMemoShare)
     case received(String)
     var id: String {
         switch self {
+        case .choose(let page): return "choose-" + page.id.uuidString
         case .send(let prepared): return "send-" + prepared.id.uuidString
         case .received(let id): return "read-" + id
         }
@@ -99,7 +101,13 @@ enum MemoSharingPresentation: Identifiable {
     }
     func requestShare(_ page: MemoPage) async {
         guard !preparing else { return }
+        problem = nil
+        presentation = .choose(page)
+    }
+    func prepareShare(_ page: MemoPage, friendCodes: [String], social: SocialInfo?) async -> PreparedMemoShare? {
+        guard !preparing else { return nil }
         preparing = true
+        problem = nil
         defer { preparing = false }
         do {
             try await checkAccount()
@@ -120,6 +128,21 @@ enum MemoSharingPresentation: Identifiable {
                 share.publicPermission = .none
             }
             try verifyAccount(generation)
+            let allowed = MemoShareAccess.recipients(selected: friendCodes, friends: social?.friends ?? [], blocked: social?.blocked ?? [], ownCode: social?.code ?? "")
+            guard Set(allowed) == Set(friendCodes.map { $0.uppercased() }) else { throw MemoSharingError.friendUnavailable }
+            for code in allowed {
+                let profile: CKRecord
+                do { profile = try await container.publicCloudDatabase.record(for: SocialModel.recordID(code)) }
+                catch let error as CKError where error.code == .unknownItem { throw MemoSharingError.friendUnavailable }
+                try verifyAccount(generation)
+                guard let ownerID = profile.creatorUserRecordID, ownerID.recordName != account else { throw MemoSharingError.friendUnavailable }
+                if !share.participants.contains(where: { $0.userIdentity.userRecordID == ownerID }) {
+                    let participant = try await container.shareParticipant(forUserRecordID: ownerID)
+                    try verifyAccount(generation)
+                    participant.permission = .readOnly
+                    share.addParticipant(participant)
+                }
+            }
             let title = page.title.isEmpty ? "無題" : page.title
             share[CKShare.SystemFieldKey.title] = title as CKRecordValue
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("memo-share-" + UUID().uuidString + ".json")
@@ -130,20 +153,27 @@ enum MemoSharingPresentation: Identifiable {
             let result = try await database.modifyRecords(saving: [record, share], deleting: [], savePolicy: .changedKeys, atomically: true)
             try verifyAccount(generation)
             for saved in result.saveResults.values { _ = try saved.get() }
-            guard let savedShare = try result.saveResults[share.recordID]?.get() as? CKShare else { throw MemoSharingError.invalid }
+            guard var savedShare = try result.saveResults[share.recordID]?.get() as? CKShare else { throw MemoSharingError.invalid }
+            if savedShare.url == nil {
+                guard let fetched = try await database.record(for: savedShare.recordID) as? CKShare else { throw MemoSharingError.invalid }
+                try verifyAccount(generation)
+                savedShare = fetched
+            }
+            guard savedShare.url != nil else { throw MemoSharingError.invalid }
             owned.insert(page.id); pendingDeletes.remove(page.id); saveOwned()
-            guard MemoStore.shared.page(page.id) != nil else { deleteSharedCopy(page.id); return }
+            guard MemoStore.shared.page(page.id) != nil else { deleteSharedCopy(page.id); return nil }
             guard let account else { throw MemoSharingError.accountChanged }
-            presentation = .send(.init(pageID: page.id, title: title, accountIdentifier: account, share: savedShare, container: container))
+            return .init(pageID: page.id, title: title, accountIdentifier: account, share: savedShare, container: container)
         } catch { problem = message(for: error, action: "共有の準備") }
+        return nil
     }
     func didStopSharing(_ id: UUID, accountIdentifier: String) {
         guard account == accountIdentifier else { return }
         owned.remove(id); saveOwned(); presentation = nil
     }
-    func reportShareError(accountIdentifier: String) {
+    func reportShareError(_ error: Error, accountIdentifier: String) {
         guard account == accountIdentifier else { return }
-        problem = "共有先を保存できませんでした。通信状況を確認してください。"
+        problem = message(for: error, action: "共有先の保存")
     }
     /// 自分のメモを削除したら、共有用のコピーも取り消す。通信できない場合は次回再試行する。
     func deleteSharedCopy(_ id: UUID) {
@@ -174,10 +204,22 @@ enum MemoSharingPresentation: Identifiable {
             }
         }
     }
-    func accept(_ metadata: CKShare.Metadata) async {
+    func accept(url: URL, present: Bool = true) async {
+        problem = nil
+        guard MemoShareAccess.isShareURL(url) else { problem = "WanLockのメモ招待リンクを入力してください。"; return }
+        do {
+            try await checkAccount()
+            let generation = accountRevision
+            let metadata = try await container.shareMetadata(for: url)
+            try verifyAccount(generation)
+            await accept(metadata, present: present)
+        } catch { problem = message(for: error, action: "招待リンクの読み込み") }
+    }
+    func accept(_ metadata: CKShare.Metadata, present: Bool = true) async {
+        problem = nil
         guard metadata.containerIdentifier == SocialModel.containerID,
               let root = metadata.hierarchicalRootRecordID,
-              root.zoneID.zoneName == Self.zoneName, root.recordName.hasPrefix("memo-") else { return }
+              root.zoneID.zoneName == Self.zoneName, root.recordName.hasPrefix("memo-") else { problem = "このリンクはWanLockの共有メモではありません。"; return }
         let key = root.zoneID.ownerName + "/" + root.recordName
         guard accepting.insert(key).inserted else { return }
         defer { accepting.remove(key) }
@@ -186,14 +228,24 @@ enum MemoSharingPresentation: Identifiable {
             let generation = accountRevision
             _ = try await container.accept(metadata)
             try verifyAccount(generation)
-            let record = try await container.sharedCloudDatabase.record(for: root)
+            let record = try await sharedRoot(root, generation: generation)
             try verifyAccount(generation)
             let sender = Self.senderName(metadata.ownerIdentity)
             let note = try Self.note(from: record, sender: sender)
             received.removeAll { $0.id == note.id }; received.insert(note, at: 0); saveReceived()
-            presentation = .received(note.id)
+            if present { presentation = .received(note.id) }
         } catch { problem = message(for: error, action: "メモの受け取り") }
         QuickActions.shared.pending = "memos"
+    }
+    private func sharedRoot(_ id: CKRecord.ID, generation: Int) async throws -> CKRecord {
+        for attempt in 0..<3 {
+            do { return try await container.sharedCloudDatabase.record(for: id) }
+            catch let error as CKError where error.code == .unknownItem && attempt < 2 {
+                try await Task.sleep(for: .milliseconds(300 * (attempt + 1)))
+                try verifyAccount(generation)
+            }
+        }
+        throw MemoSharingError.invalid
     }
     func refresh(showErrors: Bool = false) async {
         guard !refreshing else { return }
@@ -276,14 +328,28 @@ enum MemoSharingPresentation: Identifiable {
         }
     }
     private func message(for error: Error, action: String) -> String {
+        if let sharingError = error as? MemoSharingError, case .friendUnavailable = sharingError { return "選んだ友達のiCloud共有先を確認できませんでした。友達にもWanLockを開いてもらい、記録の共有を済ませてから試してください。" }
         if let sharingError = error as? MemoSharingError, case .accountChanged = sharingError { return "iCloudのアカウントが変わりました。もう一度操作してください。" }
         if let sharingError = error as? MemoSharingError, case .account = sharingError { return "メモを共有するには、iPhoneの設定でiCloudにサインインしてください。" }
-        if let error = error as? CKError, error.code == .notAuthenticated { return "iPhoneの設定でiCloudへのサインインを確認してください。" }
+        if let error = error as? CKError {
+            if error.code == .partialFailure,
+               let failures = error.partialErrorsByItemID,
+               let underlying = failures.values.first(where: { ($0 as? CKError)?.code != .batchRequestFailed }) { return message(for: underlying, action: action) }
+            switch error.code {
+            case .notAuthenticated: return "iPhoneの設定でiCloudへのサインインを確認してください。"
+            case .permissionFailure: return "このメモを読む権限がありません。共有する側で友達を追加してから、招待リンクをもう一度開いてください。"
+            case .unknownItem, .zoneNotFound: return "共有メモが見つかりません。共有する側でメモを共有し直して、新しい招待リンクを送ってください。"
+            case .serverRecordChanged: return "共有内容が更新されました。もう一度「友達を追加」を押してください。"
+            case .quotaExceeded: return "iCloudの空き容量が足りません。空き容量を増やしてから、もう一度お試しください。"
+            case .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited: return "iCloudに接続できませんでした。通信できる場所で、少し待ってからもう一度お試しください。"
+            default: break
+            }
+        }
         return action + "ができませんでした。通信状況を確認して、もう一度お試しください。"
     }
 }
 
-private enum MemoSharingError: Error { case account, invalid, accountChanged }
+private enum MemoSharingError: Error { case account, invalid, accountChanged, friendUnavailable }
 
 private final class MemoZoneAccumulator: @unchecked Sendable {
     private let lock = NSLock()
@@ -310,7 +376,7 @@ struct MemoCloudShareController: UIViewControllerRepresentable {
         init(prepared: PreparedMemoShare) { self.prepared = prepared }
         func itemTitle(for csc: UICloudSharingController) -> String? { prepared.title }
         func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: Error) {
-            Task { @MainActor in MemoSharing.shared.reportShareError(accountIdentifier: prepared.accountIdentifier) }
+            Task { @MainActor in MemoSharing.shared.reportShareError(error, accountIdentifier: prepared.accountIdentifier) }
         }
         func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController) {
             Task { @MainActor in MemoSharing.shared.didStopSharing(prepared.pageID, accountIdentifier: prepared.accountIdentifier) }

@@ -16,6 +16,9 @@ struct HomeView: View {
     @State private var editingLimit: LimitRule?
     @State private var selectedDay = Calendar.current.startOfDay(for: Date())
     var rules: [BlockingSchedule] { (model.state.schedules ?? []).sorted { $0.startMinute < $1.startMinute } }
+    var minuteRows: [StudyRecord] {
+        visibleRecords(model.state, now: Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60))
+    }
     var body: some View {
         VStack(spacing: 0) {
             PageHeader("WanLock", titleHint: "今日の日付に戻る", titleAction: { withAnimation(.snappy) { selectedDay = Calendar.current.startOfDay(for: Date()) } }) {
@@ -40,12 +43,15 @@ struct HomeView: View {
                     if rules.isEmpty && (model.state.limits ?? []).isEmpty {
                         Text("「ブロックを追加」の＋で、時間帯ブロックや使いすぎブロックを作れます").font(.footnote).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center).padding(.top, 6)
                     }
-                    if model.state.needsHomeChoice { HomeChoiceCard() }
-                    if model.state.selectedHomeSummary.showsScreenTime {
+                    Picker("ホームのグラフ", selection: Binding(
+                        get: { model.state.selectedHomeSummary.chartSelection },
+                        set: { value in model.save { $0.homeSummary = value; $0.homeChoiceConfirmed = true } })) {
+                        ForEach(HomeSummary.chartOptions) { option in Text(option.title).tag(option) }
+                    }.pickerStyle(.segmented).accessibilityIdentifier("home-chart-switch")
+                    if model.state.selectedHomeSummary.chartSelection == .screenTime {
                         usageCard
-                    }
-                    if model.state.selectedHomeSummary.showsStudy {
-                        WeeklyStudySummary()
+                    } else {
+                        StudyTrendCard(rows: minuteRows, date: selectedDay, theme: model.state.timerColorHex).equatable()
                     }
                 }.padding(20)
             }.contentMargins(.bottom, 110, for: .scrollContent)

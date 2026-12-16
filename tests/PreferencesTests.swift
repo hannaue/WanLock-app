@@ -61,6 +61,13 @@ expect(choice.needsHomeChoice, "Ask for the home choice once after installation 
 choice.homeSummary = .both; choice.homeChoiceConfirmed = true
 let savedChoice = try JSONDecoder().decode(StudyState.self, from: JSONEncoder().encode(choice))
 expect(!savedChoice.needsHomeChoice && savedChoice.selectedHomeSummary.showsStudy && savedChoice.selectedHomeSummary.showsScreenTime, "Both summaries persist without showing the question again")
+expect(savedChoice.selectedHomeSummary == .both && savedChoice.selectedHomeSummary.chartSelection == .study, "Legacy both preference opens the statistics chart without losing its saved value")
+for selection in HomeSummary.chartOptions {
+    var switched = savedChoice
+    switched.homeSummary = selection
+    let restored = try JSONDecoder().decode(StudyState.self, from: JSONEncoder().encode(switched))
+    expect(restored.selectedHomeSummary.chartSelection == selection && !restored.needsHomeChoice, "Home chart switch survives relaunch: \(selection)")
+}
 expect(!HomeSummary.study.showsScreenTime && !HomeSummary.screenTime.showsStudy, "Single-summary choices hide the other summary")
 
 var repeating = StudyState(); repeating.autoRun = true; repeating.focusMinutes = 25; repeating.restMinutes = 5; repeating.longBreakMinutes = 15
@@ -83,6 +90,12 @@ expect(timeLabel(3900) == "1時間5分" && timeLabel(0) == "0時間0分", "Non-t
 expect(clockText(0) == "00:00:00" && clockText(65) == "00:01:05", "Timer readout includes hours, minutes, and seconds")
 expect(clockText(3599) == "00:59:59" && clockText(3600) == "01:00:00" && clockText(3900) == "01:05:00", "Timer hour boundary rolls minutes over correctly")
 expect(clockText(43200) == "12:00:00", "Long stopwatch sessions retain the hour digits")
+for height in [486.0, 540.0, 590.0, 650.0] {
+    let layout = TimerLayout(availableHeight: height, footerPadding: 36)
+    expect(layout.contentHeight <= height && layout.dogSize >= 80 && layout.readoutHeight >= 64, "Timer controls fit available iPhone height: \(height)")
+}
+let legacyLayout = TimerLayout(availableHeight: 570, footerPadding: 94)
+expect(legacyLayout.contentHeight <= 570, "Timer controls also clear the older navigation overlay")
 
 let defaultSocial = SocialInfo(code: "ABC234")
 expect(defaultSocial.name == "ABC234", "Friend code is the default display name")

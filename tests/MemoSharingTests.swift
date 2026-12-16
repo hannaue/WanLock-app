@@ -30,3 +30,6 @@ let otherOwner = ReceivedMemo(recordName: "memo-1", zoneName: "notes", ownerName
 expect(received.id != otherOwner.id, "Shared-note identities include their owner")
 let restored = try JSONDecoder().decode(ReceivedMemo.self, from: JSONEncoder().encode(received))
 expect(restored.page == received.page && restored.id == received.id, "The received-note cache round trips without losing rich content")
+expect(MemoShareAccess.recipients(selected: ["friend1", "FRIEND1", "BLOCK1", "MYCODE", "OTHER1"], friends: ["FRIEND1", "BLOCK1", "MYCODE"], blocked: ["BLOCK1"], ownCode: "MYCODE") == ["FRIEND1"], "Memo recipients exclude blocked users, self, duplicates and people outside the friend list")
+expect(MemoShareAccess.isShareURL(URL(string: "https://www.icloud.com/share/example")!), "Apple share links are accepted")
+expect(!MemoShareAccess.isShareURL(URL(string: "https://www.icloud.com.example.com/share/example")!) && !MemoShareAccess.isShareURL(URL(string: "http://www.icloud.com/share/example")!), "Impersonated or insecure share links are rejected")

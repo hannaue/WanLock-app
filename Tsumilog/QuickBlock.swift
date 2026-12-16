@@ -103,7 +103,7 @@ struct QuickBlockView: View {
                 let goal = Double(model.state.goalMinutes(on: now) * 60)
                 GeometryReader { geometry in
                     ScrollView {
-                        timerBody(now: now, phase: phase, done: done, goal: goal)
+                        timerBody(now: now, phase: phase, done: done, goal: goal, availableHeight: geometry.size.height)
                             .frame(minHeight: geometry.size.height)
                     }.scrollIndicators(.hidden)
                 }
@@ -126,34 +126,35 @@ struct QuickBlockView: View {
         }
     }
     /// 状態とモードで犬・数字・ボタンの位置を変えない。
-    func timerBody(now: Date, phase: String, done: Double, goal: Double) -> some View {
-        VStack(spacing: 16) {
-            tagPill(enabled: model.state.session == nil).padding(.top, 12)
+    func timerBody(now: Date, phase: String, done: Double, goal: Double, availableHeight: CGFloat) -> some View {
+        let layout = TimerLayout(availableHeight: availableHeight, footerPadding: timerBottomPadding)
+        return VStack(spacing: 8) {
+            tagPill(enabled: model.state.session == nil).padding(.top, 4)
             Spacer(minLength: 0)
-            timerFace(seconds: display(now: now, phase: phase), done: done, goal: goal)
+            timerFace(seconds: display(now: now, phase: phase), done: done, goal: goal, layout: layout)
             Spacer(minLength: 0)
-            VStack(spacing: 12) {
+            VStack(spacing: 6) {
                 Button { Task { await pickApps() } } label: { appsRow }
                     .buttonStyle(.plain).disabled(model.state.session != nil)
-                controls(phase: phase).frame(minHeight: 150, alignment: .bottom)
+                controls(phase: phase).frame(minHeight: 128, alignment: .bottom)
                 Text(model.lockedOut ? "集中が終わるまで停止できません" : !model.authorized ? "ブロックにはスクリーンタイムの許可が必要です" : "")
                     .font(.caption).foregroundStyle(Color.wanMuted).frame(height: 20)
             }.padding(.bottom, timerBottomPadding)
         }.padding(.horizontal, 20)
     }
     private var timerBottomPadding: CGFloat {
-        if #available(iOS 18.0, *) { return 20 }
-        return 110
+        if #available(iOS 18.0, *) { return 36 }
+        return 94
     }
     // どちらも12時間ぶんの桁数を確保し、モードで数字の大きさを変えない。
     var maximumTimerMinutes: Int { [720, model.state.focusMinutes, model.state.restMinutes, model.state.longBreakMinutes ?? 0].max() ?? 720 }
-    func timerFace(seconds: Double, done: Double, goal: Double) -> some View {
+    func timerFace(seconds: Double, done: Double, goal: Double, layout: TimerLayout) -> some View {
         VStack(spacing: 6) {
             FillDog(ratio: goal > 0 ? min(1, done / goal) : 0, hours: done / 3600)
-                .frame(width: 150, height: 150)
+                .frame(width: layout.dogSize, height: layout.dogSize)
                 .lookOnTap { model.tapDog() }
             TimerReadout(seconds: seconds, maximumMinutes: maximumTimerMinutes,
-                         tint: model.paused ? Color.wanMuted : model.timerTint)
+                         tint: model.paused ? Color.wanMuted : model.timerTint, height: layout.readoutHeight)
         }.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
     }
     @ViewBuilder func controls(phase: String) -> some View {
@@ -173,12 +174,12 @@ struct QuickBlockView: View {
             }.foregroundStyle(Color.wanMuted).frame(height: 96)
         } else if model.paused {
             HStack(alignment: .top) {
-                VStack(spacing: 16) {
-                    Text("長押しで集中を終える").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.7)
+                VStack(spacing: 8) {
+                    Text("長押しで集中を終える").font(.subheadline.weight(.medium)).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.7)
                     HoldButton(symbol: "stop", size: 100) { if !model.lockedOut { model.stop() } }
                 }.frame(maxWidth: .infinity)
-                VStack(spacing: 16) {
-                    Text("再開").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted)
+                VStack(spacing: 8) {
+                    Text("再開").font(.subheadline.weight(.medium)).foregroundStyle(Color.wanMuted)
                     Button {
                         guard !changingTimer else { return }
                         changingTimer = true
@@ -190,12 +191,12 @@ struct QuickBlockView: View {
                 }.frame(maxWidth: .infinity)
             }
         } else if phase == "rest" {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 Text("長押しで休憩を終える").font(.subheadline).foregroundStyle(Color.wanMuted)
                 HoldButton(symbol: "stop", size: 100) { if !model.lockedOut { model.stop() } }
             }
         } else {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 Text("一時停止").font(.subheadline).foregroundStyle(Color.wanMuted)
                 Button { model.pause() } label: {
                     Image(systemName: "pause").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
