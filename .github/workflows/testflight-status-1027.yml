@@ -1,0 +1,97 @@
+name: Finalize TestFlight 1027
+on:
+  push:
+    branches: ['codex/testflight-20261215-d81ca76']
+    paths: ['.github/workflows/testflight-status-1027.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish to existing TestFlight tester groups
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          umask 077
+          echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/status-key.p8"
+          export ASC_KEY_PATH="$RUNNER_TEMP/status-key.p8"
+          python3 -u - <<'PY'
+          import json, os, sys, time
+          from pathlib import Path
+          sys.path.insert(0, "tools")
+          from apple_setup import api as asc_api, load_config
+          def api(_conf, method, path, body=None):
+              return asc_api(load_config(), method, path, body)
+          conf = load_config()
+          old_id = "89e76106-6e2b-4b20-ba96-8c3e129447e1"
+          apps = api(conf, "GET", "/apps?filter[bundleId]=com.wanlock.app&limit=2")["data"]
+          assert len(apps) == 1
+          app_id = apps[0]["id"]
+          for attempt in range(75):
+              builds = api(conf, "GET", f"/builds?filter[app]={app_id}&filter[version]=1027&limit=5")["data"]
+              if builds:
+                  processing = builds[0]["attributes"]["processingState"]
+                  print("APPLE_PROCESSING " + processing, flush=True)
+                  assert processing not in ("FAILED", "INVALID"), "Apple rejected build processing"
+                  if processing == "VALID":
+                      build_id = builds[0]["id"]
+                      print("PROCESSED_BUILD " + build_id, flush=True)
+                      break
+              else:
+                  print("WAITING_FOR_UPLOAD", flush=True)
+              time.sleep(30)
+          else:
+              raise RuntimeError("Build 1027 did not finish processing within this check")
+          external_id = "3cc5f742-3d4e-42a5-9893-fd7db97e1201"
+          app = api(conf, "GET", f"/builds/{build_id}/app").get("data", {})
+          assert app.get("attributes", {}).get("bundleId") == "com.wanlock.app"
+          build = api(conf, "GET", f"/builds/{build_id}").get("data", {})
+          assert build["attributes"]["version"] == "1027" and build["attributes"]["processingState"] == "VALID"
+          previous = api(conf, "GET", f"/builds/{old_id}?include=betaGroups").get("data", {})
+          previous_groups = {g["id"] for g in previous.get("relationships", {}).get("betaGroups", {}).get("data", [])}
+          assert external_id in previous_groups, "External group must already have access to build 1022"
+          notes_ja = "アラーム音と集中・休憩終了時の全画面表示を外しました。アプリを開いている間は現在の画面のまま、別アプリ使用中・ロック中は通常の通知で知らせます。以前のアラーム予約も起動時に取り消します。通知音はiPhoneの通知設定・消音モードに従います。開始・終了操作は大きいスタートボタン、一時停止・再開、長押し終了に戻しました。虹色表示をすべて取り除き、勉強時間が長いほどテーマの1色が濃くなる方式にしました。ランキングの切り替えは、自分のプロフィール・共有ボタンの下へ移しました。メモ共有、見出し位置の統一、大きい犬と跳ねる動き、日本語表示も含みます。起動回数の外部集計送信も削除しました。"
+          notes_en = "Removed AlarmKit scheduling, alarm tones and forced full-screen timer notices. WanLock keeps the current screen while active and uses ordinary notifications when inactive or locked. Previously scheduled alarms are cancelled on launch. Notification sound follows iPhone settings and Silent Mode. Restored the large Start button, pause/resume and hold-to-finish controls. Replaced rainbow colors with one theme hue that gets darker as study time increases. Moved Friends/Weekly switching below the profile and share card. Includes memo sharing, aligned headings, the large bouncy dog and Japanese UI. Removed external app-open telemetry."
+          prior_localizations = api(conf, "GET", f"/builds/{old_id}/betaBuildLocalizations").get("data", [])
+          current_localizations = api(conf, "GET", f"/builds/{build_id}/betaBuildLocalizations").get("data", [])
+          current_by_locale = {v["attributes"]["locale"]: v for v in current_localizations}
+          locales = {v["attributes"]["locale"] for v in prior_localizations} or {"ja"}
+          for locale in sorted(locales):
+              existing = current_by_locale.get(locale)
+              if existing and existing["attributes"].get("whatsNew"):
+                  continue
+              attributes = {"whatsNew": notes_ja if locale.startswith("ja") else notes_en}
+              if existing:
+                  api(conf, "PATCH", f"/betaBuildLocalizations/{existing['id']}", {"data": {"type": "betaBuildLocalizations", "id": existing["id"], "attributes": attributes}})
+              else:
+                  api(conf, "POST", "/betaBuildLocalizations", {"data": {"type": "betaBuildLocalizations", "attributes": {"locale": locale, **attributes}, "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}})
+              print("TEST_NOTES_SAVED " + locale, flush=True)
+          relation = api(conf, "GET", f"/builds/{build_id}/relationships/buildBetaDetail")["data"]
+          def detail():
+              return api(conf, "GET", f"/buildBetaDetails/{relation['id']}")["data"]["attributes"]
+          state = detail()
+          if state.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION":
+              submitted = api(conf, "POST", "/betaAppReviewSubmissions", {"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}})
+              print("EXTERNAL_REVIEW_SUBMITTED " + json.dumps(submitted.get("data", {}).get("attributes", {})), flush=True)
+          current = api(conf, "GET", f"/builds/{build_id}?include=betaGroups")["data"]
+          current_groups = {g["id"] for g in current.get("relationships", {}).get("betaGroups", {}).get("data", [])}
+          if external_id not in current_groups:
+              api(conf, "POST", f"/builds/{build_id}/relationships/betaGroups", {"data": [{"type": "betaGroups", "id": external_id}]})
+              print("EXISTING_EXTERNAL_GROUP_ATTACHED", flush=True)
+          for attempt in range(4):
+              state = detail()
+              print("DISTRIBUTION_STATE " + json.dumps(state), flush=True)
+              if state.get("externalBuildState") in ("IN_BETA_TESTING", "WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_REJECTED"):
+                  break
+              time.sleep(15)
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("# WanLock 1.0 (1027)\n\n" + json.dumps(state, indent=2) + "\n")
+          PY
+      - name: Remove temporary API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/status-key.p8"
