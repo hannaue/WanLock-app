@@ -90,7 +90,12 @@ struct RootView: View {
     }
     var main: some View {
         tabs.preferredColorScheme(appearanceIsDark(model.state.appearance, at: Date()) ? .dark : .light).environment(\.locale, Locale(identifier: "ja_JP")).tint(Color.themeAccent).foregroundStyle(Color.wanText)
-            .onOpenURL { url in tab = url.host == "records" ? 2 : 4 }
+            .onOpenURL { url in
+                if MemoShareAccess.isShareURL(url) {
+                    tab = 5
+                    Task { await MemoSharing.shared.accept(url: url) }
+                } else { tab = url.host == "records" ? 2 : 4 }
+            }
             .onAppear { if model.state.session != nil { tab = 4 } }
             .sheet(isPresented: $settings) { NavigationStack { SettingsView() } }
             .sheet(isPresented: $noDelete) { NoDeleteSheet() }

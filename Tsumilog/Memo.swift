@@ -106,6 +106,7 @@ struct MemoListView: View {
     @ObservedObject private var sharing = MemoSharing.shared
     @State private var path: [UUID] = []
     @State private var search = ""
+    @State private var importingShare = false
     @Environment(\.scenePhase) private var scene
     var shown: [MemoPage] {
         let word = search.trimmingCharacters(in: .whitespaces)
@@ -121,6 +122,9 @@ struct MemoListView: View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 PageHeader("メモ") {
+                    Button { sharing.problem = nil; importingShare = true } label: {
+                        Image(systemName: "link").font(.title3).foregroundStyle(Color.wanText).frame(width: 44, height: 50)
+                    }.accessibilityLabel("招待リンクから共有メモを受け取る")
                     Button { Task { await sharing.refresh(showErrors: true) } } label: {
                         Image(systemName: "arrow.clockwise").font(.title3).foregroundStyle(Color.wanText).frame(width: 44, height: 50)
                     }.accessibilityLabel("共有メモを更新").disabled(sharing.refreshing)
@@ -197,11 +201,13 @@ struct MemoListView: View {
             .onChange(of: scene) { _, phase in if phase == .active { Task { await sharing.refresh() } } }
             .sheet(item: $sharing.presentation) { presentation in
                 switch presentation {
+                case .choose(let page): MemoFriendShareView(page: page)
                 case .send(let prepared): MemoCloudShareController(prepared: prepared)
                 case .received(let id): ReceivedMemoView(id: id)
                 }
             }
-            .alert("メモの共有", isPresented: Binding(get: { sharing.problem != nil }, set: { if !$0 { sharing.problem = nil } })) {
+            .sheet(isPresented: $importingShare) { MemoShareLinkView() }
+            .alert("メモの共有", isPresented: Binding(get: { sharing.problem != nil && sharing.presentation == nil && !importingShare }, set: { if !$0 && sharing.presentation == nil && !importingShare { sharing.problem = nil } })) {
                 Button("閉じる", role: .cancel) { sharing.problem = nil }
             } message: { Text(sharing.problem ?? "") }
 

@@ -1,5 +1,15 @@
 import Foundation
 
+enum MemoShareAccess {
+    static func recipients(selected: [String], friends: [String], blocked: [String], ownCode: String) -> [String] {
+        let allowed = Set(friends.map { $0.uppercased() }).subtracting(blocked.map { $0.uppercased() }).subtracting([ownCode.uppercased()])
+        return Array(Set(selected.map { $0.uppercased() }).intersection(allowed)).sorted()
+    }
+    static func isShareURL(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && ["icloud.com", "www.icloud.com"].contains(url.host?.lowercased() ?? "") && url.path.hasPrefix("/share/")
+    }
+}
+
 /// 共有用のデータには、選んだメモ1件だけを入れる。
 struct MemoSharePayload: Codable {
     var format = "wanlock.memo"

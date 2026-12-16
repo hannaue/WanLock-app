@@ -5,6 +5,7 @@ struct TimerReadout: View {
     var seconds: Double
     var maximumMinutes: Int
     var tint: Color
+    var height: CGFloat = 140
     var body: some View {
         GeometryReader { geometry in
             let reference = String(repeating: "8", count: max(2, String(maximumMinutes / 60).count)) + ":88:88"
@@ -16,6 +17,6 @@ struct TimerReadout: View {
                 .monospacedDigit().lineLimit(1).foregroundStyle(tint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel("タイマー " + clockText(seconds))
-        }.frame(height: 140)
+        }.frame(height: height)
     }
 }
