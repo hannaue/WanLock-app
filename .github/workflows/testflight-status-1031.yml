@@ -29,7 +29,7 @@ jobs:
           def api(_conf, method, path, body=None):
               return asc_api(load_config(), method, path, body)
           conf = load_config()
-          old_id = "89e76106-6e2b-4b20-ba96-8c3e129447e1"
+          old_id = "a3c7e472-d611-4d8d-8622-94e109404743"
           apps = api(conf, "GET", "/apps?filter[bundleId]=com.wanlock.app&limit=2")["data"]
           assert len(apps) == 1
           app_id = apps[0]["id"]
@@ -53,9 +53,11 @@ jobs:
           assert app.get("attributes", {}).get("bundleId") == "com.wanlock.app"
           build = api(conf, "GET", f"/builds/{build_id}").get("data", {})
           assert build["attributes"]["version"] == "1031" and build["attributes"]["processingState"] == "VALID"
-          previous = api(conf, "GET", f"/builds/{old_id}?include=betaGroups").get("data", {})
-          previous_groups = {g["id"] for g in previous.get("relationships", {}).get("betaGroups", {}).get("data", [])}
-          assert external_id in previous_groups, "External group must already have access to build 1022"
+          existing_group = api(conf, "GET", f"/betaGroups/{external_id}")["data"]
+          assert existing_group["attributes"].get("isInternalGroup") is False, "Expected the existing external tester group"
+          group_app = api(conf, "GET", f"/betaGroups/{external_id}/app")["data"]
+          assert group_app["id"] == app_id, "Tester group must belong to WanLock"
+          print("EXISTING_WANLOCK_GROUP_VERIFIED", flush=True)
           notes_ja = "ホームのグラフを「スクリーンタイム／統計」のボタンで切り替えられるようにしました。ホームの統計は勉強時間の合計、統計画面のグラフは科目ごとの内訳を表示します。タイマーのボタンとブロック表示の位置を上げ、画面の高さに合わせて配置を調整します。メモ共有では友達一覧から相手を選んで非公開の共有先に追加できます。追加後は招待リンクを送って相手に開いてもらってください。メモ画面にはリンクを貼り付けて受け取る入口もあります。共有直後の読み込みの再試行と、iCloud・権限・通信エラーの案内を追加しました。"
           notes_en = "Home now switches between Screen Time and Statistics using buttons, remembering the selection. Home uses the study-total trend chart; Statistics shows stacked subject breakdowns. Timer controls and blocking status are raised, with responsive layout for available height. Select friends inside WanLock to add private read-only memo recipients, then send the invitation link for them to open. Added an invitation-link entry point, post-acceptance read retries, and clearer iCloud, permission and network error messages."
           prior_localizations = api(conf, "GET", f"/builds/{old_id}/betaBuildLocalizations").get("data", [])
