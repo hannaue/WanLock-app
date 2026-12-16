@@ -4,6 +4,9 @@
 name: TestFlight
 
 on:
+  push:
+    branches: ['codex/testflight-20261215-d81ca76']
+    paths: ['.github/workflows/testflight.yml']
   workflow_dispatch:
     inputs:
       runner:
