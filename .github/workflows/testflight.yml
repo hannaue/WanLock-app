@@ -4,6 +4,9 @@
 name: TestFlight
 
 on:
+  push:
+    branches: ['codex/testflight-20261216-home-memo']
+    paths: ['.github/workflows/testflight.yml']
   workflow_dispatch:
     inputs:
       runner:
@@ -80,6 +83,16 @@ jobs:
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$X" ]; then X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1); fi
           echo "Using $X"; sudo xcode-select -s "$X"
+
+      - name: Verify records, preferences, notifications and sharing before distribution
+        run: |
+          python3 tools/test_ledger.py
+          python3 tools/test_widget.py
+          python3 tools/test_schedules.py
+          python3 tools/test_icon_mood.py
+          python3 tools/test_preferences.py
+          python3 tools/test_blocking.py
+          python3 tools/test_memo_sharing.py
 
       - name: Generate Xcode project (signed)
         env:
