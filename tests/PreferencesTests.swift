@@ -61,6 +61,13 @@ expect(choice.needsHomeChoice, "Ask for the home choice once after installation 
 choice.homeSummary = .both; choice.homeChoiceConfirmed = true
 let savedChoice = try JSONDecoder().decode(StudyState.self, from: JSONEncoder().encode(choice))
 expect(!savedChoice.needsHomeChoice && savedChoice.selectedHomeSummary.showsStudy && savedChoice.selectedHomeSummary.showsScreenTime, "Both summaries persist without showing the question again")
+expect(savedChoice.selectedHomeSummary == .both && savedChoice.selectedHomeSummary.chartSelection == .study, "Legacy both preference opens the statistics chart without losing its saved value")
+for selection in HomeSummary.chartOptions {
+    var switched = savedChoice
+    switched.homeSummary = selection
+    let restored = try JSONDecoder().decode(StudyState.self, from: JSONEncoder().encode(switched))
+    expect(restored.selectedHomeSummary.chartSelection == selection && !restored.needsHomeChoice, "Home chart switch survives relaunch: \(selection)")
+}
 expect(!HomeSummary.study.showsScreenTime && !HomeSummary.screenTime.showsStudy, "Single-summary choices hide the other summary")
 
 var repeating = StudyState(); repeating.autoRun = true; repeating.focusMinutes = 25; repeating.restMinutes = 5; repeating.longBreakMinutes = 15

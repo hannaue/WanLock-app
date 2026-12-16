@@ -361,7 +361,7 @@ struct FocusStatsView: View {
                     MeterScroller(unit: unit, selected: $date, thoughts: AnyView(StatsThoughts(seconds: seconds, goal: goal, streak: streak, longest: rows.filter { $0.start < range.end && $0.end > range.start }.map(\.seconds).max() ?? 0))).id(period).padding(.horizontal, -20).padding(.bottom, 8)
                     FocusDataCard(rows: rows, range: range, streak: streak, title: periodTitle, unit: unit)
                     SubjectDonut(records: rows, range: range)
-                    StudyTrendCard(rows: minuteRows, period: period, date: date, range: range, theme: model.state.timerColorHex).equatable()
+                    StudyTrendCard(rows: minuteRows, period: period, date: date, range: range, theme: model.state.timerColorHex, durationColors: false).equatable()
                     Button("ウィジェットを追加") { widgetHelp = true }.font(.subheadline).padding(.bottom, 12)
                 }.padding(.horizontal, 20).padding(.bottom, 20)
             }.contentMargins(.bottom, 100, for: .scrollContent)

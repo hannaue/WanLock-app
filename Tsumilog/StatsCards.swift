@@ -203,6 +203,7 @@ struct StudyTrendCard: View, Equatable {
         let perDay = Dictionary(grouping: weekPieces, by: \.x).map { $0.value.reduce(0) { $0 + $1.value } }
         let average = perDay.isEmpty ? nil : perDay.reduce(0, +) / Double(perDay.count)
         VStack(alignment: .leading, spacing: 16) {
+            if !durationColors { Label("科目の内訳", systemImage: "chart.bar.xaxis").font(.headline) }
             Picker("表示", selection: $week) { Text("週").tag(true); Text("日").tag(false) }.pickerStyle(.segmented)
             HStack {
                 Button { move(-1) } label: { Image(systemName: "chevron.left").font(.subheadline.bold()).foregroundStyle(.white).frame(width: 30, height: 30).background(Color.themeAccent, in: Circle()) }

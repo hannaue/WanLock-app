@@ -38,7 +38,7 @@ struct SettingsView: View {
                     get: { model.state.showsRanking },
                     set: { value in model.save { $0.rankingEnabled = value } }))
             } header: { Text("ホーム・ランキング") } footer: {
-                Text("ホームを下にスクロールしたときに表示する内容です。ランキングをオフにしても、友達の記録は見られます。")
+                Text("ホームのグラフは「スクリーンタイム」「統計」のボタンでいつでも切り替えられます。選んだ表示は保存されます。ランキングをオフにしても、友達の記録は見られます。")
             }
             TimerNotificationSettings()
             Section {
