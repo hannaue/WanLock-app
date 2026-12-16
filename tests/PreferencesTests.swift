@@ -80,7 +80,9 @@ var pendingByID = Dictionary(uniqueKeysWithValues: requests.map { ($0.identifier
 for request in TimerNotifications.requests(for: advanced, sound: true, vibration: true, autoRun: true, now: session.restEnd, state: repeating) { pendingByID[request.identifier] = request }
 expect(pendingByID[requests[1].identifier]?.content.userInfo["wanlockDeadline"] as? Double == session.restEnd.timeIntervalSince1970, "Scheduling the next cycle leaves the due rest-end alert intact")
 expect(timeLabel(3900) == "1時間5分" && timeLabel(0) == "0時間0分", "Non-timer durations use Japanese hours and minutes")
-expect(clockText(65, hours: false) == "01:05" && clockText(3900, hours: false) == "65:00", "Timer readout stays minutes and seconds even above an hour")
+expect(clockText(0) == "00:00:00" && clockText(65) == "00:01:05", "Timer readout includes hours, minutes, and seconds")
+expect(clockText(3599) == "00:59:59" && clockText(3600) == "01:00:00" && clockText(3900) == "01:05:00", "Timer hour boundary rolls minutes over correctly")
+expect(clockText(43200) == "12:00:00", "Long stopwatch sessions retain the hour digits")
 
 let defaultSocial = SocialInfo(code: "ABC234")
 expect(defaultSocial.name == "ABC234", "Friend code is the default display name")

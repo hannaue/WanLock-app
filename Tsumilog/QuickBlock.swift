@@ -189,16 +189,19 @@ struct QuickBlockView: View {
                     }.accessibilityLabel("再開").disabled(changingTimer)
                 }.frame(maxWidth: .infinity)
             }
-        } else if phase == "rest" || model.state.session?.countUp == true {
+        } else if phase == "rest" {
             VStack(spacing: 12) {
-                Text(phase == "rest" ? "長押しで休憩を終える" : "長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
+                Text("長押しで休憩を終える").font(.subheadline).foregroundStyle(Color.wanMuted)
                 HoldButton(symbol: "stop", size: 100) { if !model.lockedOut { model.stop() } }
             }
         } else {
-            Button { model.pause() } label: {
-                Image(systemName: "pause").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 90, height: 90).background(model.timerTint, in: Circle())
-            }.accessibilityLabel("一時停止")
+            VStack(spacing: 12) {
+                Text("一時停止").font(.subheadline).foregroundStyle(Color.wanMuted)
+                Button { model.pause() } label: {
+                    Image(systemName: "pause").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 90, height: 90).background(model.timerTint, in: Circle())
+                }.accessibilityLabel("一時停止")
+            }
         }
     }
     func tagPill(enabled: Bool) -> some View {
