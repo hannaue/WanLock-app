@@ -288,7 +288,7 @@ struct MeterScroller: View {
             // 並んでいるワンちゃんは全部、同じ時計でそろって動く(出てくるときの動きはなし)
             Group {
                 if unit != .day || studySeconds(visibleRecords(model.state), in: interval(offset)) > 0 {
-                    FillDog(ratio: ratio(interval(offset)), hours: studySeconds(visibleRecords(model.state), in: interval(offset)) / 3600, reacts: isSelected, moves: true, intro: false)
+                    FillDog(ratio: ratio(interval(offset)), reacts: isSelected, moves: true, intro: false)
                         .frame(width: isSelected ? 150 : 62, height: isSelected ? 150 : 62)
                 } else { Color.clear.frame(width: 62, height: 62) }
             }.frame(width: cellWidth, height: 150, alignment: .bottom)
@@ -303,22 +303,13 @@ struct MeterScroller: View {
     }
 }
 
-/// 科目の内訳をワンちゃんの形で(下から科目ごとに色がつく。パイチャートのかわり)
+/// 統計の科目カードの犬も、メーターと同じ1色にそろえる。
 struct DogPie: View {
+    @EnvironmentObject var model: StudyModel
     var parts: [(name: String, seconds: Double, color: Color)]
     var body: some View {
-        GeometryReader { geo in
-            let h = geo.size.height
-            let total = max(1, parts.reduce(0) { $0 + $1.seconds })
-            let cumulative = parts.indices.map { i in parts[...i].reduce(0) { $0 + $1.seconds } / total }
-            ZStack {
-                DogFace(tint: Color(UIColor.systemGray4), expression: parts.isEmpty ? .sleepy : .lookUp)
-                ForEach(parts.indices.reversed(), id: \.self) { i in
-                    DogFace(tint: parts[i].color, expression: .lookUp)
-                        .mask(alignment: .bottom) { Rectangle().frame(height: FillDog.level(cumulative[i], height: h)) }
-                }
-            }
-        }
+        DogFace(tint: parts.isEmpty ? Color(UIColor.systemGray4) : model.timerTint,
+                expression: parts.isEmpty ? .sleepy : .lookUp)
     }
 }
 
