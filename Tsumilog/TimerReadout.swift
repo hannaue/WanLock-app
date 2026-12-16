@@ -7,15 +7,15 @@ struct TimerReadout: View {
     var tint: Color
     var body: some View {
         GeometryReader { geometry in
-            let reference = String(repeating: "8", count: max(2, String(maximumMinutes).count)) + ":88"
+            let reference = String(repeating: "8", count: max(2, String(maximumMinutes / 60).count)) + ":88:88"
             let font = UIFont.monospacedSystemFont(ofSize: 170, weight: .heavy)
             let measured = (reference as NSString).size(withAttributes: [.font: font])
             let size = min(170, min(170 * (geometry.size.width - 8) / measured.width, 170 * geometry.size.height / font.lineHeight))
-            Text(clockText(seconds, hours: false))
+            Text(clockText(seconds))
                 .font(.system(size: max(1, size), weight: .heavy, design: .monospaced))
                 .monospacedDigit().lineLimit(1).foregroundStyle(tint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel("タイマー " + clockText(seconds, hours: false))
+                .accessibilityLabel("タイマー " + clockText(seconds))
         }.frame(height: 140)
     }
 }
