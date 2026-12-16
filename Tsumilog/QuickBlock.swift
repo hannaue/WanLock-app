@@ -109,13 +109,6 @@ struct QuickBlockView: View {
                 }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .confirmationDialog(model.paused ? "記録を保存してタイマーをリセットしますか？" : "記録を保存して終了しますか？", isPresented: $finish, titleVisibility: .visible) {
-            Button(model.paused ? "リセット" : "終了", role: .destructive) {
-                guard !model.lockedOut, !changingTimer else { return }
-                model.stop()
-            }
-            Button("キャンセル", role: .cancel) {}
-        }
         .sheet(isPresented: $tags) { TagPickerView() }
         .sheet(isPresented: $noise) { NoiseSheet() }
         .sheet(isPresented: $settings) { FocusSettingsSheet() }
@@ -142,7 +135,7 @@ struct QuickBlockView: View {
             VStack(spacing: 12) {
                 Button { Task { await pickApps() } } label: { appsRow }
                     .buttonStyle(.plain).disabled(model.state.session != nil)
-                controls(phase: phase)
+                controls(phase: phase).frame(minHeight: 150, alignment: .bottom)
                 Text(model.lockedOut ? "集中が終わるまで停止できません" : !model.authorized ? "ブロックにはスクリーンタイムの許可が必要です" : "")
                     .font(.caption).foregroundStyle(Color.wanMuted).frame(height: 20)
             }.padding(.bottom, timerBottomPadding)
@@ -156,42 +149,57 @@ struct QuickBlockView: View {
     var maximumTimerMinutes: Int { [720, model.state.focusMinutes, model.state.restMinutes, model.state.longBreakMinutes ?? 0].max() ?? 720 }
     func timerFace(seconds: Double, done: Double, goal: Double) -> some View {
         VStack(spacing: 6) {
-            FillDog(ratio: goal > 0 ? min(1, done / goal) : 0)
+            FillDog(ratio: goal > 0 ? min(1, done / goal) : 0, hours: done / 3600)
                 .frame(width: 150, height: 150)
                 .lookOnTap { model.tapDog() }
             TimerReadout(seconds: seconds, maximumMinutes: maximumTimerMinutes,
                          tint: model.paused ? Color.wanMuted : model.timerTint)
         }.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
     }
-    func controls(phase: String) -> some View {
-        let idle = model.state.session == nil
-        let paused = model.paused
-        let stopped = idle || paused
-        return HStack {
-            clockButton(stopped ? "リセット" : "終了", color: Color.wanMuted,
-                        enabled: !idle && !model.lockedOut && !changingTimer) { finish = true }
-            Spacer(minLength: 32)
-            clockButton(idle ? "開始" : paused ? "再開" : phase == "rest" ? "休憩中" : "停止",
-                        color: stopped ? model.timerTint : Color(red: 1, green: 0.39, blue: 0.33),
-                        enabled: !model.lockedOut && phase != "rest" && !changingTimer) {
+    @ViewBuilder func controls(phase: String) -> some View {
+        if model.state.session == nil {
+            Button {
                 guard !changingTimer else { return }
                 changingTimer = true
-                Task {
-                    defer { changingTimer = false }
-                    if model.state.session == nil { await model.start() }
-                    else if model.paused { await model.resume() }
-                    else { model.pause() }
-                }
+                Task { defer { changingTimer = false }; await model.start() }
+            } label: {
+                Text("スタート").font(.title2.bold()).foregroundStyle(Color.themeAccent)
+                    .frame(width: 190, height: 72).liquidGlass(Capsule(), tint: Color.themeAccent)
+            }.disabled(changingTimer)
+        } else if model.lockedOut {
+            VStack(spacing: 8) {
+                Image(systemName: "lock").font(.title)
+                Text("途中終了を禁止しています").font(.subheadline.bold())
+            }.foregroundStyle(Color.wanMuted).frame(height: 96)
+        } else if model.paused {
+            HStack(alignment: .top) {
+                VStack(spacing: 16) {
+                    Text("長押しで集中を終える").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.7)
+                    HoldButton(symbol: "stop", size: 100) { if !model.lockedOut { model.stop() } }
+                }.frame(maxWidth: .infinity)
+                VStack(spacing: 16) {
+                    Text("再開").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted)
+                    Button {
+                        guard !changingTimer else { return }
+                        changingTimer = true
+                        Task { defer { changingTimer = false }; await model.resume() }
+                    } label: {
+                        Image(systemName: "play.fill").font(.system(size: 40, weight: .bold)).foregroundStyle(.white).offset(x: 3)
+                            .frame(width: 100, height: 100).background(model.timerTint, in: Circle())
+                    }.accessibilityLabel("再開").disabled(changingTimer)
+                }.frame(maxWidth: .infinity)
             }
-        }.padding(.horizontal, 10).frame(height: 88)
-    }
-    func clockButton(_ title: String, color: Color, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.headline).foregroundStyle(color)
-                .frame(width: 88, height: 88)
-                .background(color.opacity(0.14), in: Circle())
-                .overlay(Circle().stroke(color.opacity(0.22), lineWidth: 1).padding(4))
-        }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+        } else if phase == "rest" || model.state.session?.countUp == true {
+            VStack(spacing: 12) {
+                Text(phase == "rest" ? "長押しで休憩を終える" : "長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
+                HoldButton(symbol: "stop", size: 100) { if !model.lockedOut { model.stop() } }
+            }
+        } else {
+            Button { model.pause() } label: {
+                Image(systemName: "pause").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 90, height: 90).background(model.timerTint, in: Circle())
+            }.accessibilityLabel("一時停止")
+        }
     }
     func tagPill(enabled: Bool) -> some View {
         Button { tags = true } label: {
@@ -382,7 +390,7 @@ struct TagPickerView: View {
                 HStack(spacing: 8) {
                     Text("タグはいつでも変えられます")
                     Image(systemName: "arrow.triangle.2.circlepath").font(.footnote.bold()).foregroundStyle(.white)
-                        .frame(width: 24, height: 24).background(Color(red: 0.36, green: 0.62, blue: 0.95), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .frame(width: 24, height: 24).background(model.timerTint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }.font(.body).foregroundStyle(Color.wanText)
                 FlowLayout(spacing: 14) {
                     Button { adding = true } label: {
@@ -390,7 +398,7 @@ struct TagPickerView: View {
                     }.buttonStyle(.plain)
                     ForEach(model.state.tagList) { tag in
                         let selected = tag.name == model.state.subject
-                        let color = hexColor(tag.colorHex)
+                        let color = model.timerTint
                         Button { model.save { $0.subject = tag.name } } label: {
                             chip(Image(systemName: selected ? "checkmark.circle.fill" : "tag.fill")
                                     .symbolRenderingMode(selected ? .palette : .monochrome)
@@ -454,11 +462,7 @@ struct TagManagerView: View {
             List {
                 ForEach(model.state.tagList) { tag in
                     HStack {
-                        Menu {
-                            ForEach(StudyTag.palette, id: \.self) { hex in
-                                Button { update(tag) { $0.colorHex = hex } } label: { Label(hex, systemImage: "circle.fill") }
-                            }
-                        } label: { Image(systemName: "tag").foregroundStyle(hexColor(tag.colorHex)).frame(width: 32, height: 32) }
+                        Image(systemName: "tag").foregroundStyle(model.timerTint).frame(width: 32, height: 32)
                         TextField("名前", text: Binding(get: { tag.name }, set: { value in update(tag) { $0.name = String(value.prefix(20)) } }))
                     }
                 }

@@ -74,24 +74,15 @@ struct SettingsView: View {
                 Text("オンにすると、ホーム画面のアイコンも勉強中・休憩中・夜などに合わせて変わります。変わるたびにiOSの通知が表示されます。アプリの中のワンちゃんは、オフでも表情が変わります。")
             }
             Section {
-                ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(["#31B0FF", "#96E0FF", "#2DB568", "#B6D344", "#FFCF33", "#FFA227", "#FF6354", "#ED5996", "#B94FD9", "#151519"], id: \.self) { hex in
-                        let selected = (model.state.timerColorHex ?? "#31B0FF").uppercased() == hex
-                        Button { model.save { $0.timerColorHex = hex == "#31B0FF" ? nil : hex } } label: {
-                            Circle().fill(selectedTimerColor(hex, dark: false)).frame(width: 34, height: 34)
-                                .overlay(Circle().stroke(Color.primary.opacity(selected ? 0.8 : 0), lineWidth: 3).padding(-4))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(hex == "#31B0FF" ? "青(標準)" : hex)
+                    ForEach([1.0, 3, 5, 8, 10], id: \.self) { hours in
+                        Circle().fill(StudyColorScale.shade(hours: hours)).frame(width: 34, height: 34)
                     }
-                }
-                .padding(4)
-                }
-                ColorPicker("ほかの色を選ぶ", selection: Binding(get: { model.timerTint }, set: { value in model.save { $0.timerColorHex = timerColorHex(value) } }), supportsOpacity: false)
+                }.accessibilityLabel("勉強時間が長いほど色が濃くなります")
+                ColorPicker("基本の色を選ぶ", selection: Binding(get: { model.timerTint }, set: { value in model.save { $0.timerColorHex = timerColorHex(value) } }), supportsOpacity: false)
                 if model.state.timerColorHex != nil { Button("標準(青)に戻す") { model.save { $0.timerColorHex = nil } } }
             } header: { Text("テーマの色") } footer: {
-                Text("ボタン・タイマー・グラフ・ワンちゃんの色がまとめて変わります。文字は黒のままです。")
+                Text("選んだ1色に統一し、勉強時間が長いほど濃くなります。")
             }
             HeaderColorSection()
             Section {
