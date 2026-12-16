@@ -28,7 +28,7 @@ struct FriendProfile: Identifiable {
     var updated: Date
     var color: String?
     var id: String { code }
-    var tint: Color { hexColor(color ?? "#31B0FF") }
+    var tint: Color { StudyHeat.color(hours: today / 3600) ?? Color.themeOther }
     /// その日に勉強した秒数(古いデータのときは 0)
     func seconds(on day: Date) -> Double { days[StudyState.dayKey(day)] ?? 0 }
 }
@@ -311,7 +311,7 @@ struct FriendsView: View {
             ForEach(Array(people.enumerated()), id: \.element.code) { i, p in
                 HStack(spacing: 14) {
                     Group { if i == 0 { Image(systemName: "crown").foregroundStyle(Color.themeAccent) } else { Text("\(i + 1)") } }.font(.title3.bold()).frame(width: 34)
-                    DogFace(tint: p.code == info?.code ? model.timerTint : p.tint, expression: i == 0 ? .cool : p.week > 0 ? .lookUp : .sleepy).frame(width: 42, height: 42)
+                    DogFace(tint: StudyHeat.color(hours: p.week / 3600) ?? Color.themeOther, expression: i == 0 ? .cool : p.week > 0 ? .lookUp : .sleepy).frame(width: 42, height: 42)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(p.name + (p.code == info?.code ? "(自分)" : "")).font(.headline)
                         (Text(Image(systemName: "flame")) + Text(" \(p.streak)日連続")).font(.caption).foregroundStyle(Color.wanMuted)
@@ -557,7 +557,7 @@ struct MyShareCard: View {
         let today = model.state.liveSeconds(on: Date())
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
-                DogFace(tint: model.timerTint, expression: today > 0 ? .lookUp : .normal).frame(width: 72, height: 72)
+                DogFace(tint: StudyHeat.color(hours: today / 3600) ?? Color.themeOther, expression: today > 0 ? .lookUp : .normal).frame(width: 72, height: 72)
                 VStack(alignment: .leading, spacing: 4) {
                     Button { name = info.name; editingName = true } label: {
                         HStack { Text(info.name).font(.title3.bold()); Image(systemName: "pencil").font(.caption) }

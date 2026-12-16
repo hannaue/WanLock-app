@@ -176,46 +176,25 @@ struct BlockLogInfo: View {
     }
 }
 
-/// いただいた画像に合わせた時間の色。
+/// 勉強した時間が長いほど、テーマの1色が濃くなる。
 enum StudyHeat {
-    private static let raw: [(Double, Int, Int, Int)] = [
-        (0, 0xE2, 0xEA, 0xF1), (0.5, 0x96, 0xE0, 0xFF), (1, 0x31, 0xB0, 0xFF), (2, 0x2D, 0xB5, 0x68), (3, 0xB6, 0xD3, 0x44),
-        (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (6, 0xFF, 0x63, 0x54),
-        (7, 0xED, 0x59, 0x96), (8, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
-    ]
-    /// 白をまぜて淡くする(0 = そのまま、1 = まっ白)
-    private static let paleness = 0.0
-    private static func pale(_ v: Int) -> Double { let c = Double(v) / 255; return c + (1 - c) * paleness }
-    static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = raw.map { (hours: $0.0, r: pale($0.1), g: pale($0.2), b: pale($0.3)) }
-    /// 勉強しなかった日(すぎた日)の色。見本と同じ白っぽい灰色
-    static let rest = Color(red: 0xE2 / 255.0, green: 0xEA / 255.0, blue: 0xF1 / 255.0)
-    /// カレンダーの1日の色: 勉強した日は虹色、勉強しなかったすぎた日は灰色、今日とこれからの日は nil
-    static func dayColor(hours: Double, on day: Date) -> Color? {
-        return color(hours: hours)
-    }
+    static let rest = Color(UIColor.systemGray5)
+    static func dayColor(hours: Double, on day: Date) -> Color? { color(hours: hours) }
     static let labels: [(Double, String)] = [(0.5, "30分"), (2, "2時間"), (4, "4時間"), (6, "6時間"), (8, "8時間"), (10, "10時間+")]
     static let legendStart = 0.5
     static let legendEnd = 10.0
-    /// 少しでも勉強した日は色をつける(しなかった日は nil)。
-    /// あいだの色は混ぜない(混ぜるとにごるので)。その時間をこえた段の、すっきりした色にする
     static func color(hours: Double) -> Color? {
         guard hours > 0 else { return nil }
-        let stop = stops.dropFirst().last { hours >= $0.hours } ?? stops[1]
-        return Color(red: stop.r, green: stop.g, blue: stop.b)
+        return StudyColorScale.shade(hours: hours)
     }
-    /// 科目ごとのグラフの色(同じ虹色から、見分けやすい順に)
-    private static let subjectRaw: [(Int, Int, Int)] = [(0x31, 0xB0, 0xFF), (0x2D, 0xB5, 0x68), (0xFF, 0xCF, 0x33), (0xFF, 0xA2, 0x27), (0xB9, 0x4F, 0xD9), (0x96, 0xE0, 0xFF), (0xB6, 0xD3, 0x44)]
-    static let subjectPalette: [Color] = subjectRaw.map { Color(red: pale($0.0), green: pale($0.1), blue: pale($0.2)) }
+    /// 値は分。科目ごとの合計時間も同じ色の濃淡で表す。
     static func subjectColors(_ totals: [(String, Double)]) -> [String: Color] {
         var map: [String: Color] = [:]
-        for (i, item) in totals.sorted(by: { $0.1 > $1.1 }).prefix(subjectPalette.count).enumerated() { map[item.0] = subjectPalette[i] }
+        for item in totals { map[item.0] = color(hours: item.1 / 60) ?? rest }
         return map
     }
     static var gradient: LinearGradient {
-        // 見本と同じように、となりの色へなめらかにつなぐ
-        LinearGradient(stops: stops.dropFirst().map {
-            .init(color: Color(red: $0.r, green: $0.g, blue: $0.b), location: ($0.hours - legendStart) / (legendEnd - legendStart))
-        }, startPoint: .leading, endPoint: .trailing)
+        LinearGradient(colors: [StudyColorScale.shade(hours: legendStart), StudyColorScale.shade(hours: legendEnd)], startPoint: .leading, endPoint: .trailing)
     }
 }
 

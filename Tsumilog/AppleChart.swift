@@ -8,10 +8,10 @@ struct BarPiece: Identifiable {
     var value: Double
     var id: String { "\(x.timeIntervalSince1970)-\(series)" }
 }
-/// 多い順に3つまでテーマの色(こい・ふつう・うすい)、のこりは灰色
+/// 勉強時間の合計に応じて、テーマの1色を濃くする。値は分。
 func seriesColors(_ totals: [(String, Double)]) -> [String: Color] {
     var map: [String: Color] = [:]
-    for (i, item) in totals.sorted(by: { $0.1 > $1.1 }).prefix(3).enumerated() { map[item.0] = Color.themeShades[i] }
+    for item in totals { map[item.0] = StudyColorScale.shade(hours: item.1 / 60) }
     return map
 }
 func seriesTotals(_ pieces: [BarPiece]) -> [(String, Double)] {
@@ -87,29 +87,11 @@ struct SeriesLegend: View {
 }
 
 
-/// スクリーンタイムのカテゴリは、いつも同じ色(アップルのスクリーンタイムと同じ考え方。順位で色が変わらない)
+/// カテゴリもテーマの1色の濃淡で見分ける。
 func categoryColor(_ name: String) -> Color {
-    let n = name.lowercased()
-    func has(_ words: String...) -> Bool { words.contains { n.contains($0) } }
-    if has("social", "ソーシャル") { return Color(red: 0.35, green: 0.78, blue: 0.86) }
-    if has("productivity", "仕事効率", "finance", "ファイナンス") { return Color(red: 0.23, green: 0.51, blue: 0.96) }
-    if has("entertainment", "エンターテインメント") { return Color(red: 0.96, green: 0.58, blue: 0.24) }
-    if has("game", "ゲーム") { return Color(red: 0.62, green: 0.42, blue: 0.93) }
-    if has("creativ", "クリエイティブ", "クリエイティビティ") { return Color(red: 0.93, green: 0.40, blue: 0.62) }
-    if has("education", "教育") { return Color(red: 0.30, green: 0.75, blue: 0.45) }
-    if has("reading", "information", "情報", "読書") { return Color(red: 0.70, green: 0.55, blue: 0.40) }
-    if has("health", "fitness", "ヘルスケア", "フィットネス") { return Color(red: 0.93, green: 0.33, blue: 0.33) }
-    if has("shopping", "food", "ショッピング", "フード") { return Color(red: 0.95, green: 0.78, blue: 0.20) }
-    if has("travel", "旅行") { return Color(red: 0.25, green: 0.75, blue: 0.72) }
-    if has("utilit", "ユーティリティ") { return Color(red: 0.45, green: 0.55, blue: 0.70) }
-    if has("other", "その他") { return Color(UIColor.systemGray2) }
-    // 知らないカテゴリは、名前から毎回同じ色を決める
-    let palette: [Color] = [.teal, .indigo, .mint, .brown, .cyan, .pink]
-    let sum = name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
-    return palette[abs(sum) % palette.count]
+    let index = name.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % 7 }
+    return StudyColorScale.shade(hours: Double(index + 2))
 }
 func categoryColors(_ names: [String]) -> [String: Color] {
-    var map: [String: Color] = [:]
-    for name in Set(names) { map[name] = categoryColor(name) }
-    return map
+    Dictionary(uniqueKeysWithValues: Set(names).map { ($0, categoryColor($0)) })
 }

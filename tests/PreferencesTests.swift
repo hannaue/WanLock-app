@@ -27,7 +27,8 @@ let start = ISO8601DateFormatter().date(from: "2026-12-14T23:50:00Z")!
 let session = StudySession(start: start, focusEnd: start.addingTimeInterval(1500), restEnd: start.addingTimeInterval(1800), subject: "数学")
 let requests = TimerNotifications.requests(for: session, sound: false, vibration: true, autoRun: false, now: start)
 expect(requests.map(\.identifier) == session.notificationBoundaries(at: start).map(\.requestIdentifier), "Schedules both rest boundaries with distinct identifiers")
-expect(requests.allSatisfy { $0.content.sound != nil }, "Vibration-only preference still enables system notification haptics")
+expect(requests.allSatisfy { $0.content.sound == nil }, "Turning notification sound off does not force an audible alarm")
+expect(TimerNotifications.requests(for: session, sound: true, vibration: false, autoRun: false, now: start).allSatisfy { $0.content.sound != nil }, "Sound-enabled reminders use the ordinary notification sound")
 expect((requests[0].trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval == 1500, "Rest-start alert uses the exact focus deadline")
 expect(TimerNotifications.requests(for: session, sound: false, vibration: false, autoRun: false, now: start).allSatisfy { $0.content.sound == nil }, "Turning off both feedback options produces silent visual notifications")
 expect(session.notificationBoundaries(at: session.focusEnd).map(\.id) == ["rest-end"], "Rescheduling during rest never replays the old focus alert")
@@ -75,8 +76,6 @@ expect(TimerNotifications.plan(for: countUp, state: repeating, now: start).isEmp
 expect(TimerNotifications.plan(for: session, state: repeating, now: start, limit: 4).count == 4, "Notification budget is honored")
 var other = session; other.id = UUID()
 expect(other.notificationBoundaries(at: start)[0].requestIdentifier != planned[0].requestIdentifier, "New timer sessions cannot collide with old sessions")
-expect(TimerNotifications.alarmID(planned[0].requestIdentifier) == TimerNotifications.alarmID(planned[0].requestIdentifier), "Alarm identifiers stay stable across processes")
-expect(TimerNotifications.alarmID(planned[0].requestIdentifier) != TimerNotifications.alarmID(planned[1].requestIdentifier), "Focus and rest alarms use different system identifiers")
 var pendingByID = Dictionary(uniqueKeysWithValues: requests.map { ($0.identifier, $0) })
 for request in TimerNotifications.requests(for: advanced, sound: true, vibration: true, autoRun: true, now: session.restEnd, state: repeating) { pendingByID[request.identifier] = request }
 expect(pendingByID[requests[1].identifier]?.content.userInfo["wanlockDeadline"] as? Double == session.restEnd.timeIntervalSince1970, "Scheduling the next cycle leaves the due rest-end alert intact")

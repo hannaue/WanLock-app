@@ -10,16 +10,17 @@ final class QuickActions: ObservableObject {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Task { @MainActor in TimerAlarms.cancelLegacyAlarms() }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["unblock-request"])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["unblock-request"])
         return true
     }
-    /// アプリを開いているときも、タイマーの通知を上に出す(音とバイブはアプリが自分で鳴らす)
+    /// アプリを開いている間のタイマー通知は画面を切り替えず、表示中の内容だけ更新する。
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let identifier = notification.request.identifier
         if TimerNotifications.isTimer(identifier) {
             Task { @MainActor in NotificationCenter.default.post(name: .wanlockTimerNotification, object: identifier) }
-            completionHandler([.banner, .list])
+            completionHandler([])
         } else { completionHandler([.banner, .list, .sound]) }
     }
     func application(_ application: UIApplication, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {

@@ -30,6 +30,15 @@ enum ThemeColors {
     }
 }
 
+enum StudyColorScale {
+    static func shade(hours: Double, base: UIColor = ThemeColors.base) -> Color {
+        let progress = CGFloat(min(1, max(0, hours / 10)))
+        let light = ThemeColors.mix(base, toward: .white, 0.80)
+        let deep = ThemeColors.mix(base, toward: .black, 0.40)
+        return Color(ThemeColors.mix(light, toward: deep, progress))
+    }
+}
+
 extension Color {
     /// 文字の色(黒。暗い画面では白)
     static var wanText: Color { Color(UIColor.label) }

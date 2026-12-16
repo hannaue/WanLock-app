@@ -151,7 +151,7 @@ struct StudyState: Codable {
         return calendar.isDateInWeekend(day) ? (goalWeekend ?? dailyGoal) : (goalWeekday ?? dailyGoal)
     }
     var tagList: [StudyTag] { tags ?? StudyTag.defaults(for: userKind) }
-    func tagColor(_ name: String) -> String { tagList.first { $0.name == name }?.colorHex ?? "#8E9AAF" }
+    func tagColor(_ name: String) -> String { timerColorHex ?? "#31B0FF" }
     /// 今、ブロックしているか(集中のブロックか、時間帯ブロック)
     func isBlocking(at now: Date) -> Bool {
         let p = phase(at: now)
@@ -372,14 +372,14 @@ struct StudyTag: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
     var colorHex: String
-    static let palette = ["#31B0FF", "#96E0FF", "#2DB568", "#B6D344", "#FFCF33", "#FFA227", "#FF6354", "#ED5996", "#B94FD9", "#151519"]
+    static let palette = ["#31B0FF"]
     /// はじめから入っているタグ(学生と、それ以外)。色は名前ごとに決めておく
     static let studentDefaults: [(String, String)] = [
-        ("課題", "#8CCBFF"), ("試験勉強", "#F5B8E8"), ("研究", "#F9D3A8"), ("授業の復習", "#F7D046"), ("インターン", "#C8F0A0"),
-        ("運動", "#5ED8F0"), ("読書", "#4A4FD0"), ("趣味", "#D9A8F0"), ("進路", "#F5B07A"), ("デジタルデトックス", "#6FE0D0"), ("その他", "#D8DEE4")]
+        ("課題", "#31B0FF"), ("試験勉強", "#31B0FF"), ("研究", "#31B0FF"), ("授業の復習", "#31B0FF"), ("インターン", "#31B0FF"),
+        ("運動", "#31B0FF"), ("読書", "#31B0FF"), ("趣味", "#31B0FF"), ("進路", "#31B0FF"), ("デジタルデトックス", "#31B0FF"), ("その他", "#31B0FF")]
     static let workerDefaults: [(String, String)] = [
-        ("仕事", "#8CCBFF"), ("勉強", "#F5B8E8"), ("読書", "#F9D3A8"), ("瞑想", "#F7D046"), ("ミーティング", "#C8F0A0"),
-        ("運動", "#5ED8F0"), ("趣味", "#4A4FD0"), ("デジタルデトックス", "#D9A8F0"), ("その他", "#D8DEE4")]
+        ("仕事", "#31B0FF"), ("勉強", "#31B0FF"), ("読書", "#31B0FF"), ("瞑想", "#31B0FF"), ("ミーティング", "#31B0FF"),
+        ("運動", "#31B0FF"), ("趣味", "#31B0FF"), ("デジタルデトックス", "#31B0FF"), ("その他", "#31B0FF")]
     /// 前のバージョンで入っていたタグ(自分で変えていなければ、新しいタグに入れかえる)
     static let oldDefaultNames: [[String]] = [["仕事", "勉強", "読書", "運動", "趣味", "家事", "その他"],
                                               ["総合", "数学", "国語", "英語", "理科", "社会", "読書", "趣味", "その他"]]
