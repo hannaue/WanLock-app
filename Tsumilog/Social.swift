@@ -28,7 +28,7 @@ struct FriendProfile: Identifiable {
     var updated: Date
     var color: String?
     var id: String { code }
-    var tint: Color { StudyHeat.color(hours: today / 3600) ?? Color.themeOther }
+    var tint: Color { hexColor(color ?? "#03ABFF") }
     /// その日に勉強した秒数(古いデータのときは 0)
     func seconds(on day: Date) -> Double { days[StudyState.dayKey(day)] ?? 0 }
 }
@@ -71,7 +71,7 @@ struct FriendProfile: Identifiable {
         let now = Date()
         let record = CKRecord(recordType: "Profile", recordID: Self.recordID(social.code))
         record["name"] = social.name as CKRecordValue
-        record["color"] = (state.timerColorHex ?? "#31B0FF") as CKRecordValue
+        record["color"] = (state.timerColorHex ?? "#03ABFF") as CKRecordValue
         record["today"] = state.liveSeconds(on: now) as CKRecordValue
         let week = (0..<7).reduce(0.0) { $0 + state.liveSeconds(on: calendar.date(byAdding: .day, value: -$1, to: now)!) }
         record["week"] = week as CKRecordValue
@@ -101,7 +101,7 @@ struct FriendProfile: Identifiable {
                 _ = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
                 profiles[social.code] = Self.profile(from: record)
             } catch {
-                problem = "記録を共有できませんでした。通信状況を確認し、少し待ってからもう一度お試しください。"
+                problem = "記録を共有できませんでした(\(error.localizedDescription))"
             }
         }
     }
@@ -163,8 +163,6 @@ struct FriendsView: View {
     @EnvironmentObject var model: StudyModel
     @ObservedObject var social = SocialModel.shared
     @State private var tab = 0
-    @State private var socialPage = 0
-    @State private var pageHeights: [Int: CGFloat] = [:]
     @State private var adding = false
     @State private var codeText = ""
     @State private var addMessage: String?
@@ -174,43 +172,42 @@ struct FriendsView: View {
     @State private var commentText = ""
     @State private var detail: FriendProfile?
     var info: SocialInfo? { model.state.social }
+    /// 自分で選んだときだけ、今の記録を友達に送る
+    var shareNowButton: some View {
+        VStack(spacing: 6) {
+            Button { social.push(model.state, force: true, manual: true) } label: {
+                Label("今の記録を共有する", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50).background(model.timerTint, in: Capsule())
+            }
+            if let updated = info.flatMap({ social.profiles[$0.code]?.updated }) {
+                Text("最後に共有: " + updated.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Color.wanMuted)
+            }
+        }
+    }
     var visibleCodes: [String] { info.map { [$0.code] + $0.friends.filter { !$0.isEmpty && !(info?.blocked.contains($0) ?? false) } } ?? [] }
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader("友達") {
+            HStack {
+                Text("友達").font(.largeTitle.bold())
+                Spacer()
                 if info != nil {
                     Button { list = true } label: { Image(systemName: "person.2").font(.title3).frame(width: 50, height: 50).liquidGlass(Circle()) }.accessibilityLabel("友達の一覧")
                     Button { codeText = ""; adding = true } label: { Image(systemName: "person.badge.plus").font(.title3).frame(width: 50, height: 50).liquidGlass(Circle()) }.accessibilityLabel("友達を追加")
                 }
-            }
+            }.foregroundStyle(Color.wanText).padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
             if let info {
                 ScrollView {
                     VStack(spacing: 18) {
                         MyShareCard(info: info)
+                        if info.enabled && !info.autoShare { shareNowButton }
                         if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(Color.wanMuted).frame(maxWidth: .infinity, alignment: .leading) }
-                        if model.state.showsRanking {
-                            Picker("表示する内容", selection: $socialPage) {
-                                Text("友達").tag(0)
-                                Text("週間ランキング").tag(1)
-                            }.pickerStyle(.segmented)
-                            TabView(selection: $socialPage) {
-                                measuredPage(timeline, page: 0).tag(0)
-                                measuredPage(weeklyRankingContent, page: 1).tag(1)
-                            }
-                            .tabViewStyle(.page(indexDisplayMode: .never))
-                            .frame(height: pageHeights[socialPage] ?? 360)
-                            .onPreferenceChange(SocialPageHeightKey.self) { heights in
-                                for (page, height) in heights where height.isFinite && height > 1 {
-                                    if abs((pageHeights[page] ?? 0) - height) > 1 { pageHeights[page] = height }
-                                }
-                            }
-                        } else { timeline }
+                        // ランキングは出さない(くらべずに、おたがいの記録だけ見られるように)
+                        timeline
                     }.padding(20)
                 }
                 .refreshable { await social.refresh(visibleCodes) }
                 .contentMargins(.bottom, 110, for: .scrollContent)
                 .task { social.push(model.state, force: true); await social.refresh(visibleCodes) }
-                .onChange(of: model.state.showsRanking) { _, shown in if !shown { socialPage = 0 } }
             } else {
                 SocialStart()
             }
@@ -221,7 +218,7 @@ struct FriendsView: View {
             Button("キャンセル", role: .cancel) {}
         } message: { Text("友達の「友達」ページに出ているコードを入力してください。") }
         .alert("友達の追加", isPresented: Binding(get: { addMessage != nil }, set: { if !$0 { addMessage = nil } })) {
-            Button("確認") { addMessage = nil }
+            Button("OK") { addMessage = nil }
         } message: { Text(addMessage ?? "") }
         .sheet(isPresented: $list) { FriendListSheet() }
         .sheet(item: $detail) { p in FriendDetailSheet(profile: p) }
@@ -293,39 +290,19 @@ struct FriendsView: View {
             }
         }
     }
-    private func measuredPage<Content: View>(_ content: Content, page: Int) -> some View {
-        content
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(GeometryReader { geometry in
-                Color.clear.preference(key: SocialPageHeightKey.self, value: [page: geometry.size.height])
-            })
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-    var weeklyRankingContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("週間ランキング").font(.headline).foregroundStyle(Color.wanText)
-            Text("過去7日間の勉強時間").font(.caption).foregroundStyle(Color.wanMuted)
-            ranking
-        }
-    }
     var ranking: some View {
-        let people = visibleCodes.compactMap { social.profiles[$0] }.sorted {
-            let a = $0.week
-            let b = $1.week
-            return a == b ? $0.code < $1.code : a > b
-        }
+        let people = visibleCodes.compactMap { social.profiles[$0] }.sorted { $0.week > $1.week }
         return VStack(spacing: 0) {
             ForEach(Array(people.enumerated()), id: \.element.code) { i, p in
                 HStack(spacing: 14) {
                     Group { if i == 0 { Image(systemName: "crown").foregroundStyle(Color.themeAccent) } else { Text("\(i + 1)") } }.font(.title3.bold()).frame(width: 34)
-                    DogFace(tint: StudyHeat.color(hours: p.week / 3600) ?? Color.themeOther, expression: i == 0 ? .cool : p.week > 0 ? .lookUp : .sleepy).frame(width: 42, height: 42)
+                    DogFace(tint: p.code == info?.code ? model.timerTint : p.tint, expression: i == 0 ? .cool : p.week > 0 ? .lookUp : .sleepy).frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(p.name + (p.code == info?.code ? "(自分)" : "")).font(.headline)
                         (Text(Image(systemName: "flame")) + Text(" \(p.streak)日連続")).font(.caption).foregroundStyle(Color.wanMuted)
                     }
                     Spacer()
-                    Text(timeLabel(p.week)).font(.headline.monospacedDigit())
+                    Text(timeLabel(p.week)).font(.title3.bold().monospacedDigit())
                 }.padding(.horizontal, 18).padding(.vertical, 12).contentShape(Rectangle()).onTapGesture { detail = p }
                 if i < people.count - 1 { Divider().padding(.leading, 66) }
             }
@@ -553,23 +530,18 @@ struct FriendDetailSheet: View {
     }
 }
 
-/// 自分のカード(コード・招待・今の記録を友達に共有)
+/// 自分のカード(コード・招待・今日の記録を画像でシェア)
 struct MyShareCard: View {
     @EnvironmentObject var model: StudyModel
-    @ObservedObject private var social = SocialModel.shared
     let info: SocialInfo
     @State private var copied = false
-    @State private var editingName = false
-    @State private var name = ""
     var body: some View {
         let today = model.state.liveSeconds(on: Date())
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
-                DogFace(tint: StudyHeat.color(hours: today / 3600) ?? Color.themeOther, expression: today > 0 ? .lookUp : .normal).frame(width: 72, height: 72)
+                DogFace(tint: model.timerTint, expression: today > 0 ? .lookUp : .normal).frame(width: 72, height: 72)
                 VStack(alignment: .leading, spacing: 4) {
-                    Button { name = info.name; editingName = true } label: {
-                        HStack { Text(info.name).font(.title3.bold()); Image(systemName: "pencil").font(.caption) }
-                    }.buttonStyle(.plain).accessibilityLabel("表示名を編集: " + info.name)
+                    Text(info.name).font(.title3.bold())
                     Text("今日 " + timeLabel(today)).font(.subheadline).foregroundStyle(Color.wanMuted)
                 }
                 Spacer()
@@ -590,29 +562,21 @@ struct MyShareCard: View {
                     Label("友達を招待", systemImage: "person.badge.plus").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(Color.themeAccent).liquidGlass(Capsule(), tint: Color.themeAccent)
                 }
-                Button { social.push(model.state, force: true, manual: true) } label: {
-                    Label("今の記録を共有する", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.bold()).multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(Color.themeAccent).liquidGlass(Capsule(), tint: Color.themeAccent)
+                if let image = shareImage(today: today) {
+                    ShareLink(item: image, preview: SharePreview("今日の勉強", image: image)) {
+                        Label("今日をシェア", systemImage: "square.and.arrow.up").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(Color.themeAccent).liquidGlass(Capsule(), tint: Color.themeAccent)
+                    }
                 }
-                .disabled(!info.enabled)
-            }
-            if let updated = social.profiles[info.code]?.updated {
-                Text("最後に共有: " + updated.formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: "ja_JP"))))
-                    .font(.caption).foregroundStyle(Color.wanMuted)
             }
         }
         .foregroundStyle(Color.wanText)
         .padding(18).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 26))
-        .alert("表示名を編集", isPresented: $editingName) {
-            TextField("表示名", text: $name)
-            Button("キャンセル", role: .cancel) {}
-            Button("保存") {
-                model.save { $0.social?.name = SocialInfo.displayName(name, code: info.code) }
-                SocialModel.shared.push(model.state, force: true, manual: true)
-            }
-        } message: { Text("20文字まで。空欄にすると友達コードが表示名になります。") }
+    }
+    @MainActor func shareImage(today: Double) -> Image? {
+        let renderer = ImageRenderer(content: ShareCardImage(name: info.name, seconds: today, streak: model.state.studyStreak(at: Date())).environmentObject(model))
+        renderer.scale = 3
+        return renderer.uiImage.map { Image(uiImage: $0) }
     }
 }
 
@@ -638,10 +602,11 @@ struct ShareCardImage: View {
     }
 }
 
-/// はじめて使うとき: 友達コードを表示名にして始める
+/// はじめて使うとき: 名前を決める
 struct SocialStart: View {
     @EnvironmentObject var model: StudyModel
     @ObservedObject var social = SocialModel.shared
+    @State private var name = ""
     @State private var working = false
     var body: some View {
         ScrollView {
@@ -649,20 +614,22 @@ struct SocialStart: View {
                 DogFace(tint: model.timerTint, animated: true, expression: .joy).frame(width: 130, height: 130).padding(.top, 30)
                 Text("友達といっしょにがんばろう").font(.title2.bold())
                 Text("友達コードでつながると、おたがいの勉強時間がワンちゃんの色と時間で見られます。いいねもできます。").multilineTextAlignment(.center).foregroundStyle(Color.wanMuted)
-                Text("最初の表示名は友達コードです。あとから名前の横の鉛筆ボタンで変更できます。友達には表示名・勉強した時間・科目名が見えます。").font(.caption).foregroundStyle(Color.wanMuted)
+                TextField("ニックネーム", text: $name).font(.title3).padding(16).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 16))
+                Text("友達に見えるのは、ニックネーム・勉強した時間・科目名だけです。本名は入れないでください。").font(.caption).foregroundStyle(Color.wanMuted)
                 if let problem = social.problem { Text(problem).font(.footnote).foregroundStyle(.red) }
                 Button {
                     working = true
                     Task {
                         defer { working = false }
                         guard await social.checkAccount() else { return }
-                        model.save { $0.social = SocialInfo(code: SocialModel.newCode()) }
+                        let nick = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+                        model.save { $0.social = SocialInfo(code: SocialModel.newCode(), name: nick) }
                         social.push(model.state, force: true, manual: true)
                     }
                 } label: {
                     Text("はじめる").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 56)
-                        .background(model.timerTint, in: Capsule())
-                }.disabled(working)
+                        .background(model.timerTint.opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1), in: Capsule())
+                }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || working)
             }.padding(24).foregroundStyle(Color.wanText)
         }
     }
@@ -696,7 +663,8 @@ struct FriendListSheet: View {
                 Section {
                     TextField("ニックネーム", text: $rename)
                     Button("ニックネームを変える") {
-                        let nick = SocialInfo.displayName(rename, code: model.state.social?.code ?? "")
+                        let nick = String(rename.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+                        guard !nick.isEmpty else { return }
                         model.save { $0.social?.name = nick }
                         social.push(model.state, force: true, manual: true)
                     }
@@ -731,7 +699,7 @@ struct FriendReport: View {
         VStack(alignment: .leading, spacing: 22) {
             Text("学習推移").font(.headline)
             AppleBarChart(pieces: merged, unit: .day, domain: start...calendar.date(byAdding: .day, value: 1, to: today)!, colors: colors,
-                          stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP")), height: 180)
+                          stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(Locale(identifier: "en_US")), height: 180)
             Text("時間配分").font(.headline)
             if totals.isEmpty { Text("この1週間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
             else {
@@ -767,12 +735,5 @@ struct FriendReport: View {
                 if profile.posts.isEmpty { Text("まだ記録がありません").foregroundStyle(Color.wanMuted).padding(.vertical, 10) }
             }
         }.padding(18).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 22))
-    }
-}
-
-private struct SocialPageHeightKey: PreferenceKey {
-    static let defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
     }
 }

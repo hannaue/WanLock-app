@@ -71,7 +71,7 @@ struct OnboardingView: View {
         VStack(spacing: 24) {
             progress(0.75)
             Text("通知をオンにしよう").font(.title.bold())
-            Text("ブロックの5分前や、休憩の始まり・終わりをお知らせします").font(.headline).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center)
+            Text("ブロックの5分前や、休憩の終わりをお知らせします").font(.headline).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center)
             HStack(spacing: 14) {
                 Image(systemName: "alarm").font(.largeTitle).foregroundStyle(model.timerTint)
                 Text("あと5分で Instagram がブロックされます").font(.headline)
@@ -123,8 +123,8 @@ struct LockedApps: View {
     var tint: Color
     @State private var float = false
     let apps: [(String, Color, CGFloat, CGFloat, Double)] = [
-        ("message", .themeAccent, -90, -70, -12), ("play.rectangle", .themeAccent, 0, 10, 8), ("camera", .themeAccent, 95, -10, 14),
-        ("music.note", .themeAccent, 30, -110, -6), ("bubble.left", .themeAccent, -80, 70, 10), ("paperplane", .themeAccent, 60, 95, -10),
+        ("message", .green, -90, -70, -12), ("play.rectangle", .red, 0, 10, 8), ("camera", .pink, 95, -10, 14),
+        ("music.note", .black, 30, -110, -6), ("bubble.left", .yellow, -80, 70, 10), ("paperplane", .blue, 60, 95, -10),
     ]
     var body: some View {
         ZStack {

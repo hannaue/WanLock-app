@@ -13,14 +13,9 @@ struct DayScroller: View {
     func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: today)! }
     var body: some View {
         VStack(spacing: 8) {
-            // 左に月、まんなかに日付(同じ高さ)
-            ZStack {
-                Text(title(position ?? 0)).font(.title2.bold()).foregroundStyle(Color.wanText).contentTransition(.numericText())
-                HStack {
-                    Text(day(position ?? 0).formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "ja_JP")))).font(.title2.bold()).foregroundStyle(Color.wanText)
-                    Spacer()
-                }.padding(.horizontal, 22)
-            }
+            // まんなかに「12月15日 今日」(ヘルスケアの周期記録と同じ形)
+            Text(title(position ?? 0)).font(.title2.bold()).foregroundStyle(Color.wanText).contentTransition(.numericText())
+            Divider()
             Image(systemName: "arrowtriangle.down.fill").font(.caption).foregroundStyle(Color.wanText)
             GeometryReader { geo in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -35,7 +30,7 @@ struct DayScroller: View {
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $position, anchor: .center)
                 .contentMargins(.horizontal, (geo.size.width - pillWidth) / 2, for: .scrollContent)
-            }.frame(height: 150)
+            }.frame(height: 172)
         }
         .onAppear { if position == nil { position = 0 } }
         .onChange(of: position) { old, new in
@@ -51,16 +46,17 @@ struct DayScroller: View {
         }
     }
     static func short(_ date: Date) -> String {
-        let en = Locale(identifier: "ja_JP")
+        let en = Locale(identifier: "en_US")
         let c = Calendar.current.dateComponents([.month, .day], from: date)
-        return "\(c.month ?? 0)月\(c.day ?? 0)日（" + date.formatted(.dateTime.weekday(.narrow).locale(en)) + "）"
+        return date.formatted(.dateTime.weekday(.abbreviated).locale(en)) + " \(c.month ?? 0)/\(c.day ?? 0)"
     }
     func title(_ offset: Int) -> String {
-        let text = DayScroller.short(day(offset))
+        let c = calendar.dateComponents([.month, .day], from: day(offset))
+        let text = "\(c.month ?? 0)月\(c.day ?? 0)日"
         switch offset {
-        case 0: return "今日・" + text
-        case -1: return "昨日・" + text
-        case 1: return "明日・" + text
+        case 0: return text + " 今日"
+        case -1: return text + " 昨日"
+        case 1: return text + " 明日"
         default: return text
         }
     }
@@ -70,20 +66,27 @@ struct DayScroller: View {
         let hours = model.state.liveSeconds(on: date) / 3600
         let key = StudyState.dayKey(date)
         let planned = offset >= 0 && (model.state.dayGoals?[key] != nil || !(model.state.plans?[key] ?? "").isEmpty)
-        VStack(spacing: 8) {
+        // 選んだ日は、まるいわくが少し大きく・高くなる
+        let width = selectedCell ? pillWidth + 10 : pillWidth - 4
+        let dog = width - 10
+        VStack(spacing: 10) {
             Text(date.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP")))).font(.subheadline.bold())
                 .foregroundStyle(selectedCell ? Color.themeCard : offset > 0 ? Color.wanMuted : Color.wanText)
                 .frame(width: 32, height: 32)
                 .background(selectedCell ? Color.wanText : .clear, in: Circle())
                 .overlay(Circle().stroke(Color.wanText.opacity(offset == 0 && !selectedCell ? 0.6 : 0), lineWidth: 1.5))
-                .animation(.snappy, value: selectedCell)
-            ZStack {
-                if hours > 0 { HeatDog(color: StudyHeat.color(hours: hours) ?? model.timerTint, hours: hours).frame(width: selectedCell ? 88 : 58, height: selectedCell ? 88 : 58) }
-                else if planned { StripedCircle(color: model.timerTint).frame(width: 40, height: 40) }
-                else { Circle().fill(Color.wanMuted.opacity(0.18)).frame(width: 8, height: 8) }
-            }.frame(height: 94, alignment: .center)
-            .animation(.snappy, value: selectedCell)
+            ZStack(alignment: .top) {
+                Capsule().fill(Color.wanMuted.opacity(selectedCell ? 0.16 : 0.11))
+                Group {
+                    if hours > 0 { HeatDog(color: StudyHeat.color(hours: hours) ?? model.timerTint, hours: hours, intro: false).frame(width: dog, height: dog) }
+                    else if planned { StripedCircle(color: model.timerTint).frame(width: dog - 6, height: dog - 6).padding(3) }
+                    else if offset < 0 { HeatDog(color: StudyHeat.rest, hours: 0, intro: false).frame(width: dog, height: dog) }
+                }.padding(.top, 5)
+            }
+            .frame(width: width, height: selectedCell ? 120 : 104)
+            .frame(height: 120)
         }
+        .animation(.snappy, value: selectedCell)
     }
 }
 
@@ -178,7 +181,7 @@ struct DayGoalSheet: View {
                 Spacer()
                 GoalDog(minutes: minutes).frame(height: 170)
                 RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: $minutes, label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-                Text("分").font(.headline).foregroundStyle(Color.wanText).padding(.top, 20)
+                Text("min").font(.headline).foregroundStyle(Color.wanText).padding(.top, 20)
                 Spacer()
                 if model.state.dayGoals?[key] != nil {
                     Button("いつもの目標に戻す") {
@@ -211,7 +214,7 @@ struct MeterScroller: View {
     @State private var swipeLook: DogLook?
     let cellWidth: CGFloat = 92
     var calendar: Calendar { .current }
-    var en: Locale { Locale(identifier: "ja_JP") }
+    var en: Locale { Locale(identifier: "en_US") }
     var offsets: [Int] {
         switch unit {
         case .day: return Array(-120...0)
@@ -260,10 +263,10 @@ struct MeterScroller: View {
     func title(_ offset: Int) -> String {
         let r = interval(offset)
         switch unit {
-        case .day: return offset == 0 ? "今日・" + DayScroller.short(r.start) : offset == -1 ? "昨日・" + DayScroller.short(r.start) : DayScroller.short(r.start)
+        case .day: return offset == 0 ? "Today, " + DayScroller.short(r.start) : offset == -1 ? "Yesterday, " + DayScroller.short(r.start) : DayScroller.short(r.start)
         case .weekOfYear:
-            if offset == 0 { return "今週" }
-            if offset == -1 { return "先週" }
+            if offset == 0 { return "This Week" }
+            if offset == -1 { return "Last Week" }
             let end = calendar.date(byAdding: .day, value: -1, to: r.end)!
             let a = calendar.dateComponents([.month, .day], from: r.start), b = calendar.dateComponents([.month, .day], from: end)
             return "\(a.month ?? 0)/\(a.day ?? 0) – \(b.month ?? 0)/\(b.day ?? 0)"
@@ -286,12 +289,8 @@ struct MeterScroller: View {
         VStack(spacing: 8) {
             Spacer(minLength: 0)
             // 並んでいるワンちゃんは全部、同じ時計でそろって動く(出てくるときの動きはなし)
-            Group {
-                if unit != .day || studySeconds(visibleRecords(model.state), in: interval(offset)) > 0 {
-                    FillDog(ratio: ratio(interval(offset)), reacts: isSelected, moves: true, intro: false)
-                        .frame(width: isSelected ? 150 : 62, height: isSelected ? 150 : 62)
-                } else { Color.clear.frame(width: 62, height: 62) }
-            }.frame(width: cellWidth, height: 150, alignment: .bottom)
+            FillDog(ratio: ratio(interval(offset)), reacts: isSelected, moves: true, intro: false).frame(width: isSelected ? 150 : 62, height: isSelected ? 150 : 62)
+                .frame(width: cellWidth, height: 150, alignment: .bottom)
             Text(label(offset)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(isSelected ? Color.themeCard : Color.wanText)
                 .padding(.horizontal, unit == .day ? 0 : 8)
@@ -303,13 +302,22 @@ struct MeterScroller: View {
     }
 }
 
-/// 統計の科目カードの犬も、メーターと同じ1色にそろえる。
+/// 科目の内訳をワンちゃんの形で(下から科目ごとに色がつく。パイチャートのかわり)
 struct DogPie: View {
-    @EnvironmentObject var model: StudyModel
     var parts: [(name: String, seconds: Double, color: Color)]
     var body: some View {
-        DogFace(tint: parts.isEmpty ? Color(UIColor.systemGray4) : model.timerTint,
-                expression: parts.isEmpty ? .sleepy : .lookUp)
+        GeometryReader { geo in
+            let h = geo.size.height
+            let total = max(1, parts.reduce(0) { $0 + $1.seconds })
+            let cumulative = parts.indices.map { i in parts[...i].reduce(0) { $0 + $1.seconds } / total }
+            ZStack {
+                DogFace(tint: Color(UIColor.systemGray4), expression: parts.isEmpty ? .sleepy : .lookUp)
+                ForEach(parts.indices.reversed(), id: \.self) { i in
+                    DogFace(tint: parts[i].color, expression: .lookUp)
+                        .mask(alignment: .bottom) { Rectangle().frame(height: FillDog.level(cumulative[i], height: h)) }
+                }
+            }
+        }
     }
 }
 

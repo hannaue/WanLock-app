@@ -10,14 +10,14 @@ struct CSVFile: FileDocument {
     init(configuration: ReadConfiguration) throws { text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self) }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data(("\u{FEFF}" + text).utf8)) }
 }
-/// タイマー以外の長さは「1時間5分」で統一。
+/// 時間の表記はどこでも「01:05:12」(時:分:秒)
 @MainActor func liveTimeLabel(_ seconds: Double, _ model: StudyModel) -> String {
     let focusing = model.state.session?.pausedAt == nil && model.state.phase(at: Date()) == "focus"
     return timeLabel(seconds, live: focusing)
 }
 func timeLabel(_ seconds: Double, live: Bool = false) -> String {
     let total = max(0, Int(seconds))
-    return "\(total / 3600)時間\(total / 60 % 60)分"
+    return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
 }
 struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
@@ -32,15 +32,6 @@ struct SettingsView: View {
     }
     var body: some View {
         Form {
-            Section {
-                HomeSummaryOptions().listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
-                Toggle("友達とのランキングを表示", isOn: Binding(
-                    get: { model.state.showsRanking },
-                    set: { value in model.save { $0.rankingEnabled = value } }))
-            } header: { Text("ホーム・ランキング") } footer: {
-                Text("ホームのグラフは「スクリーンタイム」「統計」のボタンでいつでも切り替えられます。選んだ表示は保存されます。ランキングをオフにしても、友達の記録は見られます。")
-            }
-            TimerNotificationSettings()
             Section {
                 Picker("外観", selection: Binding(get: { model.state.appearance ?? "auto" }, set: { value in model.save { $0.appearance = value } })) {
                     Text("自動").tag("auto"); Text("白").tag("light"); Text("黒").tag("dark")
@@ -75,14 +66,21 @@ struct SettingsView: View {
             }
             Section {
                 HStack(spacing: 12) {
-                    ForEach([1.0, 3, 5, 8, 10], id: \.self) { hours in
-                        Circle().fill(StudyColorScale.shade(hours: hours)).frame(width: 34, height: 34)
+                    ForEach(["#03ABFF", "#FF7EB6", "#3DBB78", "#FF9F2E", "#9B7BFF", "#F2C200"], id: \.self) { hex in
+                        let selected = (model.state.timerColorHex ?? "#03ABFF").uppercased() == hex
+                        Button { model.save { $0.timerColorHex = hex == "#03ABFF" ? nil : hex } } label: {
+                            Circle().fill(selectedTimerColor(hex, dark: false)).frame(width: 34, height: 34)
+                                .overlay(Circle().stroke(Color.primary.opacity(selected ? 0.8 : 0), lineWidth: 3).padding(-4))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(hex == "#03ABFF" ? "青(標準)" : hex)
                     }
-                }.accessibilityLabel("勉強時間が長いほど色が濃くなります")
-                ColorPicker("基本の色を選ぶ", selection: Binding(get: { model.timerTint }, set: { value in model.save { $0.timerColorHex = timerColorHex(value) } }), supportsOpacity: false)
+                }
+                .padding(.vertical, 4)
+                ColorPicker("ほかの色を選ぶ", selection: Binding(get: { model.timerTint }, set: { value in model.save { $0.timerColorHex = timerColorHex(value) } }), supportsOpacity: false)
                 if model.state.timerColorHex != nil { Button("標準(青)に戻す") { model.save { $0.timerColorHex = nil } } }
             } header: { Text("テーマの色") } footer: {
-                Text("選んだ1色に統一し、勉強時間が長いほど濃くなります。")
+                Text("ボタン・タイマー・グラフ・ワンちゃんの色がまとめて変わります。文字は黒のままです。")
             }
             HeaderColorSection()
             Section {

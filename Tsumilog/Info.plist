@@ -2,11 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CKSharingSupported</key><true/>
-	<key>CFBundleDevelopmentRegion</key><string>ja</string>
-	<key>CFBundleLocalizations</key><array><string>ja</string></array>
-	<key>NSAlarmKitUsageDescription</key>
-	<string>集中や休憩の終わりを、画面ロック中や消音モード中も音でお知らせするためにアラームを使います。</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDisplayName</key>
