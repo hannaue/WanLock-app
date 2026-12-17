@@ -202,58 +202,49 @@ struct StudyTrendCard: View, Equatable {
         let dayTotal = hourPieces.reduce(0) { $0 + $1.value }
         let perDay = Dictionary(grouping: weekPieces, by: \.x).map { $0.value.reduce(0) { $0 + $1.value } }
         let average = perDay.isEmpty ? nil : perDay.reduce(0, +) / Double(perDay.count)
-        VStack(alignment: .leading, spacing: 16) {
-            Picker("表示", selection: $week) { Text("Week").tag(true); Text("Day").tag(false) }.pickerStyle(.segmented)
-            HStack {
-                Button { move(-1) } label: { Image(systemName: "chevron.left").font(.subheadline.bold()).foregroundStyle(.white).frame(width: 30, height: 30).background(Color.themeAccent, in: Circle()) }
-                Spacer()
-                Text(week ? (wk.start == thisWeek.start ? "This Week" : wk.start == calendar.date(byAdding: .day, value: -7, to: thisWeek.start)! ? "Last Week" : weekText(wk)) : dayText(day)).font(.headline)
-                Spacer()
-                Button { move(1) } label: { Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.white).frame(width: 30, height: 30).background(canGoNext ? Color.themeAccent : Color(UIColor.systemGray3), in: Circle()) }
-                    .disabled(!canGoNext)
-            }
-            if week {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Daily Average").font(.subheadline).foregroundStyle(Color.wanMuted)
-                        Text(timeLabel(weekTotal * 60 / Double(elapsedDays))).font(.system(size: 40, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
-                    }
+        // アップルのスクリーンタイムと同じ形: 小さい見出し → 大きい時間 → グラフ → 名前と時間
+        let weekBars = rainbow ? rainbowBars(weekPieces, dayColor: nil) : (pieces: weekPieces, colors: colors)
+        let hourBars = rainbow ? rainbowBars(hourPieces, dayColor: StudyHeat.color(hours: dayTotal / 60)) : (pieces: hourPieces, colors: colors)
+        let ja = Locale(identifier: "ja_JP")
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("表示", selection: $week) { Text("週").tag(true); Text("日").tag(false) }.pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(week ? (wk.start == thisWeek.start ? "1日の平均" : "1日の平均(" + weekText(wk) + ")") : dayText(day))
+                        .font(.subheadline).foregroundStyle(Color.wanMuted)
                     Spacer()
-                    if lastTotal > 0 {
+                    Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 34, height: 28) }
+                    Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 34, height: 28) }.disabled(!canGoNext)
+                }.font(.subheadline.bold()).foregroundStyle(Color.wanMuted)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(jaDuration((week ? weekTotal / Double(elapsedDays) : dayTotal) * 60))
+                        .font(.system(size: 40, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
+                    Spacer(minLength: 8)
+                    if week && lastTotal > 0 {
                         let change = (weekTotal - lastTotal) / lastTotal * 100
-                        Label("\(Int(abs(change).rounded()))% from last week", systemImage: change >= 0 ? "arrow.up.circle" : "arrow.down.circle")
-                            .font(.subheadline).foregroundStyle(Color.wanMuted)
+                        Label("先週との差は\(Int(abs(change).rounded()))%", systemImage: change >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                            .font(.subheadline).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
-            } else {
-                Text(timeLabel(dayTotal * 60)).font(.system(size: 40, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
             }
-            // Day は時間ごとのグラフだけ、Week は曜日ごとのグラフだけ
-            if rainbow {
-                let bars = week ? rainbowBars(weekPieces, dayColor: nil) : rainbowBars(hourPieces, dayColor: StudyHeat.color(hours: dayTotal / 60))
-                if week {
-                    AppleBarChart(pieces: bars.pieces, unit: .day, domain: wk.start...wk.end, colors: bars.colors, average: average,
-                                  stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(en), height: 160)
-                } else {
-                    AppleBarChart(pieces: bars.pieces, unit: .hour, domain: dayInterval.start...dayInterval.end, colors: bars.colors,
-                                  stride: (.hour, 6), format: .dateTime.hour().locale(en), height: 140)
-                }
-                if bars.pieces.isEmpty { Text("この期間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
-                HeatLegend()
-            } else if week {
-                AppleBarChart(pieces: weekPieces, unit: .day, domain: wk.start...wk.end, colors: colors, average: average,
-                              stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(en), height: 160)
-            } else {
-                AppleBarChart(pieces: hourPieces, unit: .hour, domain: dayInterval.start...dayInterval.end, colors: colors,
-                              stride: (.hour, 6), format: .dateTime.hour().locale(en), height: 140)
+            // 曜日ごとのグラフ(日のときは、その日だけ色をつけて、ほかは灰色)
+            AppleBarChart(pieces: weekBars.pieces, unit: .day, domain: wk.start...wk.end, colors: weekBars.colors,
+                          dim: { week ? false : !calendar.isDate($0, inSameDayAs: day) },
+                          average: average, averageColor: week ? .green : Color.wanMuted,
+                          stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(ja), height: 160)
+            if !week {
+                // 1時間ごとのグラフ
+                AppleBarChart(pieces: hourBars.pieces, unit: .hour, domain: dayInterval.start...dayInterval.end, colors: hourBars.colors,
+                              stride: (.hour, 6), format: .dateTime.hour().locale(ja), label: hourLabel, height: 140)
             }
-            if !rainbow {
-                let shown = seriesTotals(week ? weekPieces : hourPieces)
-                if shown.isEmpty { Text("この期間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
-                else { SeriesLegend(totals: shown, colors: colors) }
+            let shown = week ? weekPieces : hourPieces
+            if shown.isEmpty { Text("この期間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
+            else if rainbow { HeatLegend() }
+            else { SeriesLegend(totals: seriesTotals(shown), colors: colors) }
+            if week {
+                Divider()
+                HStack { Text("勉強時間の合計"); Spacer(); Text(jaDuration(weekTotal * 60)).foregroundStyle(Color.wanMuted) }.font(.title3)
             }
-            Divider()
-            HStack { Text("Total Focus Time"); Spacer(); Text(timeLabel((week ? weekTotal : dayTotal) * 60)).foregroundStyle(Color.wanMuted) }.font(.title3)
         }
         .foregroundStyle(Color.wanText)
         .padding(20).background(Color.focusCard, in: RoundedRectangle(cornerRadius: 28))
@@ -269,13 +260,21 @@ struct StudyTrendCard: View, Equatable {
             if day > Date() { day = calendar.startOfDay(for: Date()) }
         }
     }
+    /// 「今日、12月15日」「昨日、12月14日」「12月13日」
     func dayText(_ d: Date) -> String {
-        calendar.isDateInToday(d) ? "Today" : calendar.isDateInYesterday(d) ? "Yesterday" : DayScroller.short(d)
+        let c = calendar.dateComponents([.month, .day], from: d)
+        let text = "\(c.month ?? 0)月\(c.day ?? 0)日"
+        return calendar.isDateInToday(d) ? "今日、" + text : calendar.isDateInYesterday(d) ? "昨日、" + text : text
+    }
+    /// 「午前12時」「午前6時」「午後12時」「午後6時」
+    func hourLabel(_ d: Date) -> String {
+        let h = calendar.component(.hour, from: d)
+        return (h < 12 ? "午前" : "午後") + "\(h % 12 == 0 ? 12 : h % 12)時"
     }
     func weekText(_ w: DateInterval) -> String {
         let end = calendar.date(byAdding: .day, value: -1, to: w.end)!
         let a = calendar.dateComponents([.month, .day], from: w.start), b = calendar.dateComponents([.month, .day], from: end)
-        return "\(a.month ?? 0)/\(a.day ?? 0) – \(b.month ?? 0)/\(b.day ?? 0)"
+        return "\(a.month ?? 0)/\(a.day ?? 0)〜\(b.month ?? 0)/\(b.day ?? 0)"
     }
 }
 

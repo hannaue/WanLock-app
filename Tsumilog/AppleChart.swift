@@ -17,6 +17,13 @@ func seriesColors(_ totals: [(String, Double)]) -> [String: Color] {
 func seriesTotals(_ pieces: [BarPiece]) -> [(String, Double)] {
     Dictionary(grouping: pieces, by: \.series).map { ($0.key, $0.value.reduce(0) { $0 + $1.value }) }.sorted { $0.1 > $1.1 }
 }
+/// 「9時間」「12時間30分」「33分」(スクリーンタイムと同じ書き方)
+func jaDuration(_ seconds: Double) -> String {
+    let total = max(0, Int(seconds)) / 60
+    let h = total / 60, m = total % 60
+    if h > 0 { return m > 0 ? "\(h)時間\(m)分" : "\(h)時間" }
+    return "\(m)分"
+}
 func usageDuration(_ seconds: Double) -> String {
     let total = max(0, Int(seconds))
     return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
@@ -30,8 +37,11 @@ struct AppleBarChart: View {
     var colors: [String: Color]
     var dim: (Date) -> Bool = { _ in false }
     var average: Double? = nil
+    var averageColor: Color = Color.wanMuted
     var stride: (Calendar.Component, Int)
     var format: Date.FormatStyle
+    /// 下の目盛りの文字を自分で決めたいとき(「午前6時」など)
+    var label: ((Date) -> String)? = nil
     var height: CGFloat = 160
     var body: some View {
         // 色を積む順番を、どの棒でも同じにする(多いものが下。その他はいちばん上)
@@ -49,21 +59,23 @@ struct AppleBarChart: View {
             }
             if let average, average > 0 {
                 RuleMark(y: .value("平均", average))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3])).foregroundStyle(Color.wanText.opacity(0.55))
-                    .annotation(position: .trailing, alignment: .center) { Text("平均").font(.caption2).foregroundStyle(Color.wanText) }
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3])).foregroundStyle(averageColor)
+                    .annotation(position: .trailing, alignment: .center) { Text("平均").font(.caption2).foregroundStyle(averageColor) }
             }
         }
         .chartXScale(domain: domain)
         .chartXAxis {
-            AxisMarks(values: .stride(by: stride.0, count: stride.1)) { _ in
+            AxisMarks(values: .stride(by: stride.0, count: stride.1)) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.6, dash: [2, 3])).foregroundStyle(Color.wanText.opacity(0.3))
-                AxisValueLabel(format: format, centered: false).foregroundStyle(Color.wanText)
+                AxisValueLabel(centered: false) {
+                    if let d = value.as(Date.self) { Text(label?(d) ?? d.formatted(format)).foregroundStyle(Color.wanMuted) }
+                }
             }
         }
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine().foregroundStyle(Color.wanText.opacity(0.2))
-                AxisValueLabel { if let v = value.as(Double.self) { Text(v >= 120 ? "\(Int(v / 60))h" : "\(Int(v))m").foregroundStyle(Color.wanText) } }
+                AxisValueLabel { if let v = value.as(Double.self) { Text(v <= 0 ? "0" : v >= 120 ? "\(Int(v / 60))時間" : "\(Int(v))分").foregroundStyle(Color.wanMuted) } }
             }
         }
         .frame(height: height)
@@ -79,7 +91,7 @@ struct SeriesLegend: View {
             ForEach(Array(totals.prefix(3).enumerated()), id: \.offset) { i, item in
                 VStack(alignment: i == 0 ? .leading : i == 2 ? .trailing : .center, spacing: 4) {
                     Text(item.0).font(.headline).foregroundStyle(colors[item.0] ?? Color.wanText).lineLimit(1).minimumScaleFactor(0.6)
-                    Text(usageDuration(item.1 * 60)).font(.title3).foregroundStyle(Color.wanText)
+                    Text(jaDuration(item.1 * 60)).font(.title3).foregroundStyle(Color.wanText)
                 }.frame(maxWidth: .infinity, alignment: i == 0 ? .leading : i == 2 ? .trailing : .center)
             }
         }
