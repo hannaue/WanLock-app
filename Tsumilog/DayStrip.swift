@@ -181,7 +181,6 @@ struct DayGoalSheet: View {
                 Spacer()
                 GoalDog(minutes: minutes).frame(height: 170)
                 RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: $minutes, label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-                Text("分").font(.headline).foregroundStyle(Color.wanText).padding(.top, 20)
                 Spacer()
                 if model.state.dayGoals?[key] != nil {
                     Button("いつもの目標に戻す") {

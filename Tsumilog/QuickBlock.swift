@@ -31,7 +31,7 @@ struct FlowLayout: Layout {
     }
 }
 
-/// 目盛りを横にすべらせて数を選ぶ
+/// 時間を選ぶくるくる(すぐ集中の時間設定と同じ、時間と分)。values の最小〜最大のあいだで選べる
 struct RulerPicker: View {
     let values: [Int]
     @Binding var value: Int
@@ -39,32 +39,22 @@ struct RulerPicker: View {
     var major: (Int) -> Bool = { _ in true }
     var tint: Color = .themeAccent
     var step: CGFloat = 64
-    @State private var position: Int?
     var body: some View {
-        GeometryReader { geo in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 0) {
-                    ForEach(values, id: \.self) { v in
-                        let selected = v == (position ?? value)
-                        VStack(spacing: 14) {
-                            Text(major(v) || selected ? label(v) : " ")
-                                .font(.system(size: selected ? 54 : 30, weight: .bold))
-                                .foregroundStyle(selected ? tint : Color.wanText.opacity(0.35))
-                                .lineLimit(1).minimumScaleFactor(0.4).frame(height: 64)
-                            Capsule().fill(selected ? tint : Color.wanText.opacity(0.3))
-                                .frame(width: 7, height: major(v) ? 64 : 40)
-                        }.frame(width: step).id(v)
-                    }
-                }.scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $position, anchor: .center)
-            .contentMargins(.horizontal, (geo.size.width - step) / 2, for: .scrollContent)
-            .onAppear { position = value }
-            .onChange(of: position) { _, new in if let new, new != value { value = new; UISelectionFeedbackGenerator().selectionChanged() } }
-            .onChange(of: value) { _, new in if position != new { withAnimation { position = new } } }
-        }.frame(height: 160)
-            .overlay(alignment: .bottom) { Image(systemName: "triangle.fill").font(.title2).foregroundStyle(tint.opacity(0.5)).offset(y: 34) }
+        let low = values.min() ?? 0, high = values.max() ?? 720
+        let hour = Binding(get: { value / 60 }, set: { value = min(high, max(low, $0 * 60 + value % 60)); UISelectionFeedbackGenerator().selectionChanged() })
+        let minute = Binding(get: { value % 60 }, set: { value = min(high, max(low, value / 60 * 60 + $0)); UISelectionFeedbackGenerator().selectionChanged() })
+        HStack(spacing: 0) {
+            column(hour, 0...(high / 60), "時間")
+            column(minute, 0...59, "分")
+        }.frame(height: 180)
+    }
+    func column(_ value: Binding<Int>, _ range: ClosedRange<Int>, _ unit: String) -> some View {
+        HStack(spacing: 6) {
+            Picker(unit, selection: value) {
+                ForEach(range, id: \.self) { Text("\($0)").monospacedDigit().tag($0) }
+            }.pickerStyle(.wheel).frame(width: 70).clipped()
+            Text(unit).font(.headline)
+        }.frame(maxWidth: .infinity)
     }
 }
 
@@ -129,7 +119,7 @@ struct QuickBlockView: View {
     func timerBody(now: Date, phase: String, done: Double, goal: Double, availableHeight: CGFloat) -> some View {
         let layout = TimerLayout(availableHeight: availableHeight, footerPadding: timerBottomPadding)
         return VStack(spacing: 8) {
-            tagPill(enabled: model.state.session == nil).padding(.top, 4)
+            tagPill(enabled: model.state.session == nil).padding(.top, 18)
             Spacer(minLength: 0)
             timerFace(seconds: display(now: now, phase: phase), done: done, goal: goal, layout: layout)
             Spacer(minLength: 0)
@@ -311,7 +301,6 @@ struct TargetEditorView: View {
                 GoalDog(minutes: weekend ? weekendValue : weekday).frame(height: 200)
                 RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: weekend ? $weekendValue : $weekday,
                             label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-                Text("分").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 20)
                 Spacer()
                 HStack(spacing: 16) {
                     choice("平日", weekday, selected: !weekend) { weekend = false }
@@ -669,7 +658,7 @@ struct AchievementsModal: View {
                     GoalDog(minutes: weekend ? weekendValue : weekday).frame(height: 130)
                     RulerPicker(values: Array(stride(from: 0, through: 720, by: 5)), value: weekend ? $weekendValue : $weekday,
                                 label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint, step: 52)
-                        .scaleEffect(0.8).frame(height: 130)
+                        .frame(height: 150).clipped()
                     HStack(spacing: 12) {
                         goalBox("平日の目標", weekday, selected: !weekend) { weekend = false }
                         goalBox("週末の目標", weekendValue, selected: weekend) { weekend = true }

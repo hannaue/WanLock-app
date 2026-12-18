@@ -76,7 +76,7 @@ struct WeekdayPicker: View {
                     Button {
                         if on { days.remove(d) } else { days.insert(d) }
                     } label: {
-                        Text(["S", "M", "T", "W", "T", "F", "S"][d - 1]).font(.title3.bold())
+                        Text(["日", "月", "火", "水", "木", "金", "土"][d - 1]).font(.title3.bold())
                             .foregroundStyle(on ? .white : Color.wanMuted)
                             .frame(width: size, height: size)
                             .background(on ? tint : .clear, in: Circle())
@@ -181,8 +181,8 @@ struct AddBlockFlow: View {
     var chooseKind: some View {
         VStack(spacing: 18) {
             header("ブロックのしかたを選ぶ", "あなたに合ったブロックを選ぼう")
-            kindCard("time", title: "時間帯ブロック", sub: "決めた時間にブロック(例: 寝る前)") { ClockIcon(tint: .orange, wedge: true) }
-            kindCard("limit", title: "使いすぎブロック", sub: "1日に使える時間をこえたらブロック") { ClockIcon(tint: .orange, wedge: false) }
+            kindCard("time", title: "時間帯ブロック", sub: "決めた時間にブロック(例: 寝る前)") { ClockIcon(tint: model.timerTint, wedge: true) }
+            kindCard("limit", title: "使いすぎブロック", sub: "1日に使える時間をこえたらブロック") { ClockIcon(tint: model.timerTint, wedge: false) }
         }
     }
     func kindCard(_ value: String, title: String, sub: String, @ViewBuilder icon: () -> some View) -> some View {
@@ -224,9 +224,8 @@ struct AddBlockFlow: View {
     var limitStep: some View {
         VStack(spacing: 16) {
             header("1日に使える時間", "この時間をこえると、その日はブロックします")
-            ClockIcon(tint: .orange, wedge: false, minutes: limit.minutes).frame(width: 120, height: 120)
+            ClockIcon(tint: model.timerTint, wedge: false, minutes: limit.minutes).frame(width: 120, height: 120)
             RulerPicker(values: Array(stride(from: 5, through: 480, by: 5)), value: $limit.minutes, label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-            Text("分").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 16)
             VStack(alignment: .leading, spacing: 10) {
                 Text("ブロックする曜日").font(.subheadline).foregroundStyle(Color.wanMuted)
                 WeekdayPicker(days: $limit.weekdays, tint: model.timerTint)
