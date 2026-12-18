@@ -1,19 +1,11 @@
 import SwiftUI
 
-/// 背景の上のグラデーション。設定した色(いつもはワンちゃんの青)そのものをまんなかに、となりの色を左右に入れる。
-/// テーマの色を変えると、グラデーションも一緒に変わる
+/// 背景の上のグラデーション。ワンちゃんの色として選んだ色(いつもはワンちゃんの青)だけで作る:
+/// まんなかに選んだ色そのもの、左右はその色を少し明るくしたもの。色を変えると、一緒に変わる
 enum HeaderPalette {
     static func colors(_ tint: Color) -> [Color] {
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        guard UIColor(tint).getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return [tint] }
-        func make(_ dh: CGFloat, _ ds: CGFloat, _ bb: CGFloat) -> Color {
-            var hue = (h + dh).truncatingRemainder(dividingBy: 1); if hue < 0 { hue += 1 }
-            return Color(hue: Double(hue), saturation: Double(min(1, s * ds)), brightness: Double(bb))
-        }
-        // 色がほとんどない(白・黒・灰色)ときは、明るさだけ変える
-        if s < 0.08 { return [make(0, 1, 0.85), make(0, 1, 0.93), make(0, 1, 0.98)] }
-        // まんなかは、選んだ色そのもの
-        return [make(-0.07, 0.55, 1), tint, make(0.08, 0.4, 1)]
+        let base = UIColor(tint)
+        return [Color(ThemeColors.mix(base, toward: .white, 0.35)), tint, Color(ThemeColors.mix(base, toward: .white, 0.55))]
     }
 }
 
@@ -24,7 +16,7 @@ struct HeaderGradient: View {
             LinearGradient(colors: HeaderPalette.colors(model.timerTint), startPoint: .topLeading, endPoint: .topTrailing)
                 .frame(height: 360)
                 .mask(LinearGradient(colors: [.black, .black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom))
-                .opacity(0.45)
+                .opacity(0.5)
                 .allowsHitTesting(false)
         }
     }

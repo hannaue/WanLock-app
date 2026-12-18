@@ -98,6 +98,8 @@ struct AddBlockFlow: View {
     @State private var rule = BlockingSchedule(startMinute: 6 * 60, endMinute: 9 * 60, weekdays: Set(2...6))
     @State private var limit = LimitRule()
     @State private var picker = false
+    /// 時間帯ブロックの「開始」「終了」を押したとき、くるくるを出す("start" / "end")
+    @State private var timeWheel: String?
     /// 今あるブロックを直すとき(種類は変えずに、時間から始める)
     private let editing: Bool
     init(rule: BlockingSchedule? = nil, limit: LimitRule? = nil) {
@@ -202,18 +204,40 @@ struct AddBlockFlow: View {
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(UIColor.systemGray4)))
         }.buttonStyle(.plain)
     }
-    func timeBox(_ label: String, _ minute: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.subheadline).foregroundStyle(Color.wanMuted)
-            Text(String(format: "%d:%02d", minute / 60, minute % 60)).font(.title3.bold().monospacedDigit())
-                .frame(maxWidth: .infinity, minHeight: 50).background(Color(UIColor.systemGray6), in: RoundedRectangle(cornerRadius: 14))
-        }
+    /// 押すと、その時刻をくるくるで変えられる(もう一度押すと時計にもどる)
+    func timeBox(_ id: String, _ label: String, _ minute: Int) -> some View {
+        let open = timeWheel == id
+        return Button { withAnimation(.snappy) { timeWheel = open ? nil : id } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label).font(.subheadline).foregroundStyle(Color.wanMuted)
+                Text(String(format: "%d:%02d", minute / 60, minute % 60)).font(.title3.bold().monospacedDigit())
+                    .foregroundStyle(open ? model.timerTint : Color.wanText)
+                    .frame(maxWidth: .infinity, minHeight: 50).background(Color(UIColor.systemGray6), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(model.timerTint, lineWidth: open ? 2 : 0))
+            }
+        }.buttonStyle(.plain)
+    }
+    func minuteDate(_ start: Bool) -> Binding<Date> {
+        Binding(get: {
+            let m = start ? rule.startMinute : rule.endMinute
+            return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+        }, set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+            if start { rule.startMinute = m } else { rule.endMinute = m }
+        })
     }
     var timeStep: some View {
         VStack(spacing: 16) {
             header("ブロックする時間", "24時間の時計の ▶ と ■ を動かして選びます")
-            HStack(spacing: 16) { timeBox("開始", rule.startMinute); timeBox("終了", rule.endMinute) }
-            TimeDial(start: $rule.startMinute, end: $rule.endMinute, tint: model.timerTint).frame(maxHeight: 320)
+            HStack(spacing: 16) { timeBox("start", "開始", rule.startMinute); timeBox("end", "終了", rule.endMinute) }
+            if let timeWheel {
+                DatePicker(timeWheel == "start" ? "開始" : "終了", selection: minuteDate(timeWheel == "start"), displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel).labelsHidden().frame(maxWidth: .infinity, maxHeight: 320)
+                    .environment(\.locale, Locale(identifier: "ja_JP"))
+            } else {
+                TimeDial(start: $rule.startMinute, end: $rule.endMinute, tint: model.timerTint).frame(maxHeight: 320)
+            }
             VStack(alignment: .leading, spacing: 10) {
                 Text("ブロックする曜日").font(.subheadline).foregroundStyle(Color.wanMuted)
                 WeekdayPicker(days: $rule.weekdays, tint: model.timerTint)
@@ -224,7 +248,7 @@ struct AddBlockFlow: View {
     var limitStep: some View {
         VStack(spacing: 16) {
             header("1日に使える時間", "この時間をこえると、その日はブロックします")
-            ClockIcon(tint: model.timerTint, wedge: false, minutes: limit.minutes).frame(width: 120, height: 120)
+            ClockIcon(tint: model.timerTint, wedge: false, minutes: limit.minutes).frame(maxHeight: 320)
             RulerPicker(values: Array(stride(from: 5, through: 480, by: 5)), value: $limit.minutes, label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
             VStack(alignment: .leading, spacing: 10) {
                 Text("ブロックする曜日").font(.subheadline).foregroundStyle(Color.wanMuted)
@@ -305,9 +329,9 @@ struct ClockIcon: View {
                         p.move(to: c); p.addArc(center: c, radius: s * 0.38, startAngle: .degrees(-125), endAngle: .degrees(-55), clockwise: false); p.closeSubpath()
                     }.fill(tint)
                     Rectangle().fill(Color.wanText).frame(width: s * 0.25, height: s * 0.035).offset(x: s * 0.12)
-                    Circle().fill(Color.blue).frame(width: s * 0.1)
+                    Circle().fill(tint).frame(width: s * 0.1)
                 } else {
-                    Text(timeLabel(Double(minutes * 60))).font(.system(size: s * 0.24, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.3).padding(.horizontal, s * 0.12)
+                    Text(timeLabel(Double(minutes * 60))).font(.system(size: s * 0.24, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.2).padding(.horizontal, s * 0.2)
                 }
             }.frame(width: s, height: s)
         }.aspectRatio(1, contentMode: .fit)
