@@ -180,7 +180,7 @@ struct QuickBlockView: View {
             controls(phase: phase).padding(.bottom, 110)
         }.padding(.horizontal, 20)
     }
-    /// 下のボタン: 集中中は「一時停止」、止めたら「長押しで終える」と「再開」
+    /// 下のボタン: 集中中は「長押しで終える」と「一時停止」、止めたら「長押しで終える」と「再開」
     @ViewBuilder func controls(phase: String) -> some View {
         if model.paused {
             // 左: 長押しで終える(灰色の四角)、右: 再開(色つきの丸に白い三角)
@@ -197,9 +197,9 @@ struct QuickBlockView: View {
                     }.accessibilityLabel("再開")
                 }.frame(maxWidth: .infinity)
             }
-        } else if phase == "rest" || model.state.session?.countUp == true {
+        } else if phase == "rest" {
             VStack(spacing: 12) {
-                Text(phase == "rest" ? "長押しで休憩を終える" : "長押しで終える").font(.subheadline).foregroundStyle(Color.wanMuted)
+                Text("長押しで休憩を終える").font(.subheadline).foregroundStyle(Color.wanMuted)
                 HoldButton(symbol: "stop", size: 100) { model.stop() }
             }
         } else if model.lockedOut {
@@ -208,13 +208,19 @@ struct QuickBlockView: View {
                 Text("ロックアウト中").font(.subheadline.bold())
             }.foregroundStyle(Color.wanMuted).frame(height: 96)
         } else {
-            HStack {
-                Spacer()
-                Button { model.pause() } label: {
-                    Image(systemName: "pause").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 90, height: 90).background(model.timerTint, in: Circle())
-                }.accessibilityLabel("一時停止")
-                Spacer()
+            // 集中中: 左に「長押しで終える」、右に「一時停止」(止めなくても、すぐ終えられる)
+            HStack(alignment: .top) {
+                VStack(spacing: 16) {
+                    Text("長押しで終える").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted).lineLimit(1).minimumScaleFactor(0.7)
+                    HoldButton(symbol: "stop", size: 100) { model.stop() }
+                }.frame(maxWidth: .infinity)
+                VStack(spacing: 16) {
+                    Text("一時停止").font(.title3.weight(.medium)).foregroundStyle(Color.wanMuted)
+                    Button { model.pause() } label: {
+                        Image(systemName: "pause.fill").font(.system(size: 38, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 100, height: 100).background(model.timerTint, in: Circle())
+                    }.accessibilityLabel("一時停止")
+                }.frame(maxWidth: .infinity)
             }
         }
     }

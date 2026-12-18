@@ -15,8 +15,10 @@ struct CSVFile: FileDocument {
     let focusing = model.state.session?.pausedAt == nil && model.state.phase(at: Date()) == "focus"
     return timeLabel(seconds, live: focusing)
 }
+/// ふだんは 25:00、1時間をこえたら 01:30:00
 func timeLabel(_ seconds: Double, live: Bool = false) -> String {
     let total = max(0, Int(seconds))
+    if total < 3600 { return String(format: "%02d:%02d", total / 60, total % 60) }
     return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
 }
 struct SettingsView: View {

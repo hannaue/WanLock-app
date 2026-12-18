@@ -26,6 +26,7 @@ func jaDuration(_ seconds: Double) -> String {
 }
 func usageDuration(_ seconds: Double) -> String {
     let total = max(0, Int(seconds))
+    if total < 3600 { return String(format: "%02d:%02d", total / 60, total % 60) }
     return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
 }
 

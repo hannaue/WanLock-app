@@ -20,8 +20,8 @@ func wholeSecond(_ date: Date) -> Date { Date(timeIntervalSinceReferenceDate: da
 func clockText(_ seconds: Double, hours: Bool = true) -> String {
     let value = max(0, Int(seconds))
     if hours { return String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
-    // 1時間をこえたら、iPhone のタイマーと同じく 1:30:00 のように時間も出す
-    if value >= 3600 { return String(format: "%d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
+    // 1時間をこえたら 01:30:00 のように時間も出す(ふだんは 25:00)
+    if value >= 3600 { return String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
     return String(format: "%02d:%02d", value / 60, value % 60)
 }
 func visibleRecords(_ state: StudyState, now: Date = Date()) -> [StudyRecord] {
