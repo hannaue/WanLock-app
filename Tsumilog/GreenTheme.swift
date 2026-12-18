@@ -17,7 +17,7 @@ enum ThemeColors {
         if let hex, let v = UInt32(hex.replacingOccurrences(of: "#", with: ""), radix: 16), hex.replacingOccurrences(of: "#", with: "").count == 6 {
             return UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
         }
-        return UIColor(red: 0.012, green: 0.671, blue: 1.0, alpha: 1)
+        return UIColor(red: 49.0 / 255, green: 176.0 / 255, blue: 1.0, alpha: 1)
     }
 
     /// 色を白か黒に寄せる(amount 0〜1)
@@ -27,6 +27,15 @@ enum ThemeColors {
         color.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
         other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
         return UIColor(red: r1 + (r2 - r1) * amount, green: g1 + (g2 - g1) * amount, blue: b1 + (b2 - b1) * amount, alpha: 1)
+    }
+}
+
+enum StudyColorScale {
+    static func shade(hours: Double, base: UIColor = ThemeColors.base) -> Color {
+        let progress = CGFloat(min(1, max(0, hours / 10)))
+        let light = ThemeColors.mix(base, toward: .white, 0.80)
+        let deep = ThemeColors.mix(base, toward: .black, 0.40)
+        return Color(ThemeColors.mix(light, toward: deep, progress))
     }
 }
 

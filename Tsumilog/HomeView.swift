@@ -16,19 +16,17 @@ struct HomeView: View {
     @State private var editingLimit: LimitRule?
     @State private var selectedDay = Calendar.current.startOfDay(for: Date())
     var rules: [BlockingSchedule] { (model.state.schedules ?? []).sorted { $0.startMinute < $1.startMinute } }
+    var minuteRows: [StudyRecord] {
+        visibleRecords(model.state, now: Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60))
+    }
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                // 押すと、日付の帯が今日に戻る
-                Button { withAnimation(.snappy) { selectedDay = Calendar.current.startOfDay(for: Date()) } } label: {
-                    Text("WanLock").font(.largeTitle.bold()).foregroundStyle(Color.wanText)
-                }.buttonStyle(.plain).accessibilityHint("今日の日付に戻る")
-                Spacer()
+            PageHeader("WanLock", titleHint: "今日の日付に戻る", titleAction: { withAnimation(.snappy) { selectedDay = Calendar.current.startOfDay(for: Date()) } }) {
                 Button { refreshID = UUID(); model.refresh() } label: { Image(systemName: "arrow.clockwise").font(.title3.bold()).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle()) }.accessibilityLabel("更新")
                 Button { settings = true } label: {
                     Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
                 }.accessibilityLabel("設定")
-            }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+            }
             ScrollView {
                 VStack(spacing: 18) {
                     DayScroller(selected: $selectedDay).padding(.horizontal, -20)
@@ -45,9 +43,16 @@ struct HomeView: View {
                     if rules.isEmpty && (model.state.limits ?? []).isEmpty {
                         Text("「ブロックを追加」の＋で、時間帯ブロックや使いすぎブロックを作れます").font(.footnote).foregroundStyle(Color.wanMuted).multilineTextAlignment(.center).padding(.top, 6)
                     }
-                    // スクリーンタイムのかわりに、勉強時間のグラフ(時間の長さで虹色)
-                    Text("勉強時間").font(.title3.bold()).foregroundStyle(Color.wanText).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    StudyTrendCard(rows: visibleRecords(model.state, now: Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)), theme: model.state.timerColorHex, rainbow: true).equatable()
+                    Picker("ホームのグラフ", selection: Binding(
+                        get: { model.state.selectedHomeSummary.chartSelection },
+                        set: { value in model.save { $0.homeSummary = value; $0.homeChoiceConfirmed = true } })) {
+                        ForEach(HomeSummary.chartOptions) { option in Text(option.title).tag(option) }
+                    }.pickerStyle(.segmented).accessibilityIdentifier("home-chart-switch")
+                    if model.state.selectedHomeSummary.chartSelection == .screenTime {
+                        usageCard
+                    } else {
+                        StudyTrendCard(rows: minuteRows, date: selectedDay, theme: model.state.timerColorHex).equatable()
+                    }
                 }.padding(20)
             }.contentMargins(.bottom, 110, for: .scrollContent)
         }
@@ -67,7 +72,7 @@ struct HomeView: View {
         if model.authorized {
             VStack(spacing: 12) {
                 Text("スクリーンタイム").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                Picker("期間", selection: $usageWeek) { Text("Week").tag(true); Text("Day").tag(false) }.pickerStyle(.segmented)
+                Picker("期間", selection: $usageWeek) { Text("週").tag(true); Text("日").tag(false) }.pickerStyle(.segmented)
                 DeviceActivityReport(.init(usageWeek ? "tsumilog.homeweek" : "tsumilog.home"), filter: homeFilter).id("\(refreshID)\(usageWeek)")
                     .frame(height: usageWeek ? 760 : 720)
             }

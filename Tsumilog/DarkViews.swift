@@ -92,7 +92,12 @@ struct RootView: View {
     }
     var main: some View {
         tabs.preferredColorScheme(appearanceIsDark(model.state.appearance, at: Date()) ? .dark : .light).environment(\.locale, Locale(identifier: "ja_JP")).tint(Color.themeAccent).foregroundStyle(Color.wanText)
-            .onOpenURL { url in tab = url.host == "records" ? 2 : 4 }
+            .onOpenURL { url in
+                if MemoShareAccess.isShareURL(url) {
+                    tab = 5
+                    Task { await MemoSharing.shared.accept(url: url) }
+                } else { tab = url.host == "records" ? 2 : 4 }
+            }
             .onAppear { if model.state.session != nil { tab = 4 } }
             .sheet(isPresented: $settings) { NavigationStack { SettingsView() } }
             .sheet(isPresented: $noDelete) { NoDeleteSheet() }
@@ -102,14 +107,11 @@ struct RootView: View {
                 switch action {
                 case "stats": tab = 2
                 case "start": tab = 4; if model.state.session == nil { Task { await model.start() } }
+                case "memos": tab = 5
                 case "nodelete": noDelete = true
                 default: break
                 }
             }
-            .fullScreenCover(item: Binding(get: { model.unblockRequest.map { UnblockBox(request: $0) } }, set: { if $0 == nil { model.unblockRequest = nil } })) { box in
-                UnblockView(request: box.request).environmentObject(model)
-            }
-            .onOpenURL { url in if url.host == "unblock" { model.refresh() } }
             #if DEBUG
             .sheet(isPresented: .constant(ProcessInfo.processInfo.environment["TSUMILOG_WIDGET_PREVIEW"] == "1")) { WidgetPreviewPage() }
             #endif
@@ -157,13 +159,11 @@ struct FocusHeader: View {
     let title: String
     @State private var settings = false
     var body: some View {
-        HStack {
-            Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer()
+        PageHeader(title) {
             Button { settings = true } label: {
                 Image(systemName: "gearshape").font(.title3).foregroundStyle(Color.wanText).frame(width: 50, height: 50).liquidGlass(Circle())
             }.accessibilityLabel("設定")
-        }.padding(.horizontal, 22).padding(.top, 8).frame(height: 64)
+        }
             .sheet(isPresented: $settings) { NavigationStack { SettingsView() } }
     }
 }
@@ -316,7 +316,7 @@ struct SubjectDonut: View {
         Dictionary(grouping: records, by: \.subject).map { ($0.key, studySeconds($0.value, in: range)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
     }
     var body: some View {
-        let colors = StudyHeat.subjectColors(subjects.map { ($0.name, $0.seconds) })
+        let colors = StudyHeat.subjectColors(subjects.map { ($0.name, $0.seconds / 60) })
         let total = max(1, subjects.reduce(0) { $0 + $1.seconds })
         VStack(alignment: .leading, spacing: 14) {
             Label("科目の内訳", systemImage: "chart.pie").font(.headline).foregroundStyle(Color.themeAccent)
@@ -368,7 +368,7 @@ struct FocusStatsView: View {
                     MeterScroller(unit: unit, selected: $date, thoughts: AnyView(StatsThoughts(seconds: seconds, goal: goal, streak: streak, longest: rows.filter { $0.start < range.end && $0.end > range.start }.map(\.seconds).max() ?? 0))).id(period).padding(.horizontal, -20).padding(.bottom, 8)
                     FocusDataCard(rows: rows, range: range, streak: streak, title: periodTitle, unit: unit)
                     SubjectDonut(records: rows, range: range)
-                    StudyTrendCard(rows: minuteRows, period: period, date: date, range: range, theme: model.state.timerColorHex).equatable()
+                    StudyTrendCard(rows: minuteRows, period: period, date: date, range: range, theme: model.state.timerColorHex, durationColors: false).equatable()
                     Button("ウィジェットを追加") { widgetHelp = true }.font(.subheadline).padding(.bottom, 12)
                 }.padding(.horizontal, 20).padding(.bottom, 20)
             }.contentMargins(.bottom, 100, for: .scrollContent)
@@ -431,7 +431,6 @@ struct StudyCalendarView: View {
     }
 }
 
-struct UnblockBox: Identifiable { var request: PendingUnblock; var id: Date { request.date } }
 
 /// アプリを消せないようにする(オンのあいだは、どのアプリも消せなくなる)
 struct NoDeleteSheet: View {

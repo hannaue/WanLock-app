@@ -212,7 +212,7 @@ struct AddBlockFlow: View {
     var timeStep: some View {
         VStack(spacing: 16) {
             header("ブロックする時間", "24時間の時計の ▶ と ■ を動かして選びます")
-            HStack(spacing: 16) { timeBox("From", rule.startMinute); timeBox("To", rule.endMinute) }
+            HStack(spacing: 16) { timeBox("開始", rule.startMinute); timeBox("終了", rule.endMinute) }
             TimeDial(start: $rule.startMinute, end: $rule.endMinute, tint: model.timerTint).frame(maxHeight: 320)
             VStack(alignment: .leading, spacing: 10) {
                 Text("ブロックする曜日").font(.subheadline).foregroundStyle(Color.wanMuted)
@@ -226,7 +226,7 @@ struct AddBlockFlow: View {
             header("1日に使える時間", "この時間をこえると、その日はブロックします")
             ClockIcon(tint: .orange, wedge: false, minutes: limit.minutes).frame(width: 120, height: 120)
             RulerPicker(values: Array(stride(from: 5, through: 480, by: 5)), value: $limit.minutes, label: { "\($0)" }, major: { $0 % 15 == 0 }, tint: model.timerTint)
-            Text("min").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 16)
+            Text("分").font(.headline).foregroundStyle(Color.wanMuted).padding(.top, 16)
             VStack(alignment: .leading, spacing: 10) {
                 Text("ブロックする曜日").font(.subheadline).foregroundStyle(Color.wanMuted)
                 WeekdayPicker(days: $limit.weekdays, tint: model.timerTint)

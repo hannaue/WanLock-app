@@ -26,6 +26,18 @@ struct StudySession: Codable {
     var cycle: Int?
     /// 一時停止した時刻(止めているあいだは時間が進まない)
     var pausedAt: Date?
+    var notificationSeriesID: UUID?
+    var notificationSeries: UUID { notificationSeriesID ?? id }
+    /// 過ぎた時刻を「1秒後」にずらして通知しない。一時停止・数え上げ中も通知しない。
+    func notificationBoundaries(at now: Date) -> [TimerNotificationBoundary] {
+        guard countUp != true, pausedAt == nil else { return [] }
+        var boundaries: [TimerNotificationBoundary] = []
+        if focusFinished != true && focusEnd > now && restEnd > focusEnd {
+            boundaries.append(.init(id: "focus-end", date: focusEnd, seriesID: notificationSeries))
+        }
+        if restEnd > now { boundaries.append(.init(id: "rest-end", date: restEnd, seriesID: notificationSeries)) }
+        return boundaries
+    }
     func remainingFraction(at now: Date) -> Double {
         let resting = now >= focusEnd || focusFinished == true
         let beginning = resting ? focusEnd : start
@@ -34,6 +46,12 @@ struct StudySession: Codable {
         guard duration > 0 else { return 0 }
         return min(1, max(0, ending.timeIntervalSince(now) / duration))
     }
+}
+struct TimerNotificationBoundary: Equatable {
+    var id: String
+    var date: Date
+    var seriesID: UUID? = nil
+    var requestIdentifier: String { "wanlock.timer.\(seriesID?.uuidString ?? "legacy").\(id).\(Int(date.timeIntervalSince1970))" }
 }
 struct BlockingSchedule: Codable, Identifiable {
     var id = UUID()
@@ -56,6 +74,18 @@ struct BlockingSchedule: Codable, Identifiable {
         let previous = weekday == 1 ? 7 : weekday - 1
         return minute < endMinute && weekdays.contains(previous)
     }
+}
+enum HomeSummary: String, Codable, CaseIterable, Identifiable {
+    case study, screenTime, both
+    var id: String { rawValue }
+    static let chartOptions: [HomeSummary] = [.screenTime, .study]
+    /// 以前の「両方」はデータを残したまま、統計から切り替えられる形にする。
+    var chartSelection: HomeSummary { self == .screenTime ? .screenTime : .study }
+    var title: String { self == .both ? "両方" : self == .study ? "統計" : "スクリーンタイム" }
+    var detail: String { self == .both ? "ホームのボタンで表示を切り替える" : self == .study ? "勉強時間を日・週のグラフで見る" : "スマホを使った時間を見る" }
+    var symbol: String { self == .both ? "square.grid.2x2" : self == .study ? "chart.bar" : "hourglass" }
+    var showsStudy: Bool { self != .screenTime }
+    var showsScreenTime: Bool { self != .study }
 }
 struct StudyState: Codable {
     var records: [StudyRecord] = []
@@ -101,6 +131,14 @@ struct StudyState: Codable {
     var social: SocialInfo?
     /// はじめての画面を終えたか
     var onboarded: Bool?
+    /// 古い記録は、これまでどおり勉強時間・ランキングなしで開く。
+    var homeSummary: HomeSummary?
+    var homeChoiceConfirmed: Bool?
+    var alarmSound: Bool?
+    var rankingEnabled: Bool?
+    var selectedHomeSummary: HomeSummary { homeSummary ?? .study }
+    var needsHomeChoice: Bool { homeChoiceConfirmed != true }
+    var showsRanking: Bool { rankingEnabled == true }
     /// 「集中中はすべてのアプリをブロック(使うアプリだけ自分で選ぶ)」に切り替えたか
     var blockAllDefault: Bool?
     /// 今ブロック中の使いすぎブロック
@@ -116,7 +154,7 @@ struct StudyState: Codable {
         return calendar.isDateInWeekend(day) ? (goalWeekend ?? dailyGoal) : (goalWeekday ?? dailyGoal)
     }
     var tagList: [StudyTag] { tags ?? StudyTag.defaults(for: userKind) }
-    func tagColor(_ name: String) -> String { tagList.first { $0.name == name }?.colorHex ?? "#8E9AAF" }
+    func tagColor(_ name: String) -> String { timerColorHex ?? "#31B0FF" }
     /// 今、ブロックしているか(集中のブロックか、時間帯ブロック)
     func isBlocking(at now: Date) -> Bool {
         let p = phase(at: now)
@@ -232,7 +270,7 @@ enum StudyDisk {
     static var modified: Date? {
         (try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent("state.json").path))?[.modificationDate] as? Date
     }
-    @discardableResult static func update(endingSchedule: String? = nil, _ change: (inout StudyState) -> Void = { _ in }) throws -> StudyState {
+    @discardableResult static func update(refreshWidgets: Bool = true, _ change: (inout StudyState) -> Void = { _ in }) throws -> StudyState {
         let folder = directory
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let fd = open(folder.appendingPathComponent("state.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
@@ -251,8 +289,10 @@ enum StudyDisk {
         let encoded = try encoder.encode(state)
         let changed = (try? Data(contentsOf: url)) != encoded
         if changed { try encoded.write(to: url, options: .atomic) }
+        // 制限を先に適用する。拡張のメモリ制限でウィジェット集計が止まっても、ブロックは残す。
+        apply(state)
         let missingWidgetData = StudyWidgetData.url.map { !FileManager.default.fileExists(atPath: $0.path) || StudyWidgetData.read().schema != 3 } ?? false
-        if changed || missingWidgetData {
+        if refreshWidgets && (changed || missingWidgetData) {
             let pending = state.session.flatMap { active in state.records.contains(where: { $0.id == active.id }) ? nil : active }
             var hours: [WidgetStudyDay] = []
             for offset in 0..<8 {
@@ -287,28 +327,28 @@ enum StudyDisk {
                 WidgetCenter.shared.reloadTimelines(ofKind: "TsumilogStudy")
             }
         }
-        apply(state, endingSchedule: endingSchedule)
         return state
     }
-    static func apply(_ state: StudyState, endingSchedule: String? = nil) {
-        if AuthorizationCenter.shared.authorizationStatus == .approved {
-            removal.application.denyAppRemoval = state.noDelete == true ? true : nil
-        }
-        let now = Date()
+    static func apply(_ state: StudyState, at now: Date = Date()) {
+        // 許可の要求はアプリ側で行い、権限の強制は OS に任せる。
+        // 拡張では AuthorizationCenter が未初期化のため、ここで参照すると制限を誤って解除してしまう。
+        removal.application.denyAppRemoval = state.noDelete == true ? true : nil
         let opened = (state.tempUnblocks ?? []).filter { $0.until > now }
         let openTokens = Set(opened.compactMap { $0.token })
         let openAll = opened.contains { $0.token == nil }
         let hitLimits = state.activeLimits(at: now)
-        if AuthorizationCenter.shared.authorizationStatus == .approved && !hitLimits.isEmpty && !openAll {
+        if !hitLimits.isEmpty && !openAll {
             let apps = hitLimits.reduce(into: Set<ApplicationToken>()) { $0.formUnion($1.selection.applicationTokens) }.subtracting(openTokens)
             let cats = hitLimits.reduce(into: Set<ActivityCategoryToken>()) { $0.formUnion($1.selection.categoryTokens) }
             let webs = hitLimits.reduce(into: Set<WebDomainToken>()) { $0.formUnion($1.selection.webDomainTokens) }
             limitShield.shield.applications = apps.isEmpty ? nil : apps
             limitShield.shield.applicationCategories = cats.isEmpty ? nil : .specific(cats)
+            limitShield.shield.webDomainCategories = cats.isEmpty ? nil : .specific(cats)
             limitShield.shield.webDomains = webs.isEmpty ? nil : webs
         } else { limitShield.clearAllSettings() }
-        let activeRules = state.activeBlockingSchedules(at: now).filter { $0.activityName != endingSchedule }
-        if AuthorizationCenter.shared.authorizationStatus == .approved && !activeRules.isEmpty && !openAll {
+        // 古い予定の終了コールバックが遅れて来ても、保存済みの時刻・曜日を基準にする。
+        let activeRules = state.activeBlockingSchedules(at: now)
+        if !activeRules.isEmpty && !openAll {
             let applications = activeRules.reduce(into: Set<ApplicationToken>()) { $0.formUnion($1.selection.applicationTokens) }.subtracting(openTokens)
             let categories = activeRules.reduce(into: Set<ActivityCategoryToken>()) { $0.formUnion($1.selection.categoryTokens) }
             let websites = activeRules.reduce(into: Set<WebDomainToken>()) { $0.formUnion($1.selection.webDomainTokens) }
@@ -317,10 +357,10 @@ enum StudyDisk {
             scheduledShield.shield.webDomainCategories = categories.isEmpty ? nil : .specific(categories)
             scheduledShield.shield.webDomains = websites.isEmpty ? nil : websites
         } else { scheduledShield.clearAllSettings() }
-        guard state.restrictions, AuthorizationCenter.shared.authorizationStatus == .approved else {
+        guard state.restrictions else {
             shield.clearAllSettings(); return
         }
-        let phase = state.phase(at: Date())
+        let phase = state.phase(at: now)
         guard phase != "idle", !(phase == "rest" && state.freeRest), !openAll else {
             shield.clearAllSettings(); return
         }
@@ -335,14 +375,14 @@ struct StudyTag: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
     var colorHex: String
-    static let palette = ["#7CC4FF", "#F5A9D8", "#F6C98A", "#F2D35B", "#B8E39B", "#5ED0F0", "#5A5BD6", "#C9D1D9", "#FF9F8E", "#9B7BFF"]
+    static let palette = ["#31B0FF"]
     /// はじめから入っているタグ(学生と、それ以外)。色は名前ごとに決めておく
     static let studentDefaults: [(String, String)] = [
-        ("課題", "#8CCBFF"), ("試験勉強", "#F5B8E8"), ("研究", "#F9D3A8"), ("授業の復習", "#F7D046"), ("インターン", "#C8F0A0"),
-        ("運動", "#5ED8F0"), ("読書", "#4A4FD0"), ("趣味", "#D9A8F0"), ("進路", "#F5B07A"), ("デジタルデトックス", "#6FE0D0"), ("その他", "#D8DEE4")]
+        ("課題", "#31B0FF"), ("試験勉強", "#31B0FF"), ("研究", "#31B0FF"), ("授業の復習", "#31B0FF"), ("インターン", "#31B0FF"),
+        ("運動", "#31B0FF"), ("読書", "#31B0FF"), ("趣味", "#31B0FF"), ("進路", "#31B0FF"), ("デジタルデトックス", "#31B0FF"), ("その他", "#31B0FF")]
     static let workerDefaults: [(String, String)] = [
-        ("仕事", "#8CCBFF"), ("勉強", "#F5B8E8"), ("読書", "#F9D3A8"), ("瞑想", "#F7D046"), ("ミーティング", "#C8F0A0"),
-        ("運動", "#5ED8F0"), ("趣味", "#4A4FD0"), ("デジタルデトックス", "#D9A8F0"), ("その他", "#D8DEE4")]
+        ("仕事", "#31B0FF"), ("勉強", "#31B0FF"), ("読書", "#31B0FF"), ("瞑想", "#31B0FF"), ("ミーティング", "#31B0FF"),
+        ("運動", "#31B0FF"), ("趣味", "#31B0FF"), ("デジタルデトックス", "#31B0FF"), ("その他", "#31B0FF")]
     /// 前のバージョンで入っていたタグ(自分で変えていなければ、新しいタグに入れかえる)
     static let oldDefaultNames: [[String]] = [["仕事", "勉強", "読書", "運動", "趣味", "家事", "その他"],
                                               ["総合", "数学", "国語", "英語", "理科", "社会", "読書", "趣味", "その他"]]
@@ -373,7 +413,8 @@ extension StudyDisk {
     static func continueCycle(_ state: inout StudyState, at now: Date) -> StudySession? {
         guard state.autoRun == true, state.countUp != true, let active = state.session, now >= active.restEnd, now.timeIntervalSince(active.restEnd) < 120 else { return nil }
         state.settle(at: now)
-        let next = state.makeSession(at: active.restEnd, cycle: (active.cycle ?? 1) + 1)
+        var next = state.makeSession(at: active.restEnd, cycle: (active.cycle ?? 1) + 1)
+        next.notificationSeriesID = active.notificationSeries
         guard next.restEnd > now else { return nil }
         state.session = next
         return next
@@ -445,11 +486,15 @@ struct SocialInfo: Codable {
     /// 友達の記録へのリアクション(記録のID → ワンちゃんの表情)と、コメント
     var reactions: [String: String] = [:]
     var comments: [SocialComment] = []
-    init(code: String, name: String) { self.code = code; self.name = name }
+    static func displayName(_ name: String, code: String) -> String {
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(20))
+        return trimmed.isEmpty ? code : trimmed
+    }
+    init(code: String, name: String = "") { self.code = code; self.name = Self.displayName(name, code: code) }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         code = try c.decode(String.self, forKey: .code)
-        name = try c.decode(String.self, forKey: .name)
+        name = Self.displayName(try c.decodeIfPresent(String.self, forKey: .name) ?? "", code: code)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         autoShare = try c.decodeIfPresent(Bool.self, forKey: .autoShare) ?? false
         friends = try c.decodeIfPresent([String].self, forKey: .friends) ?? []

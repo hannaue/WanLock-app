@@ -76,10 +76,10 @@ struct UsageDashboard: View {
                     Text(usageDuration(total)).font(.system(size: 52, weight: .regular)).foregroundStyle(Color.wanText).lineLimit(1).minimumScaleFactor(0.6)
                     AppleBarChart(pieces: dayPieces, unit: .day, domain: days[0]...calendar.date(byAdding: .day, value: 1, to: today)!, colors: colors,
                                   dim: { week ? false : !calendar.isDateInToday($0) }, average: dailyTotals.reduce(0, +) > 0 ? dailyTotals.reduce(0, +) / Double(dailyTotals.count) : nil,
-                                  stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(Locale(identifier: "en_US")), height: 170)
+                                  stride: (.day, 1), format: .dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP")), height: 170)
                     if !week {
                         AppleBarChart(pieces: hourPieces, unit: .hour, domain: today...calendar.date(byAdding: .day, value: 1, to: today)!, colors: colors,
-                                      stride: (.hour, 6), format: .dateTime.hour().locale(Locale(identifier: "en_US")), height: 150)
+                                      stride: (.hour, 6), format: .dateTime.hour().locale(Locale(identifier: "ja_JP")), height: 150)
                     }
                     SeriesLegend(totals: totals, colors: colors)
                     if summary.totals.isEmpty { Text("利用データがまだありません。スクリーンタイムをオンにしてアプリを使ったあと、更新してください。").font(.footnote).foregroundStyle(Color.wanText) }
@@ -120,7 +120,7 @@ struct HomeUsageCard: View {
     var week = false
     var body: some View {
         let calendar = Calendar.current
-        let en = Locale(identifier: "en_US")
+        let en = Locale(identifier: "ja_JP")
         let today = calendar.startOfDay(for: Date())
         let thisWeek = calendar.dateInterval(of: .weekOfYear, for: today)!
         let lastWeek = DateInterval(start: calendar.date(byAdding: .day, value: -7, to: thisWeek.start)!, end: thisWeek.start)
@@ -137,18 +137,18 @@ struct HomeUsageCard: View {
         let average: Double? = weekTotal > 0 ? weekTotal / elapsed / 60 : nil
         let apps = (week ? summary.weekApps : summary.apps).sorted { $0.seconds > $1.seconds }.prefix(3)
         VStack(alignment: .leading, spacing: 12) {
-            Text("Screen Time").font(.title3.bold()).foregroundStyle(Color.wanMuted).padding(.leading, 6)
+            Text("スクリーンタイム").font(.title3.bold()).foregroundStyle(Color.wanMuted).padding(.leading, 6)
             VStack(alignment: .leading, spacing: 16) {
                 if week {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Daily Average").font(.subheadline).foregroundStyle(Color.wanMuted)
+                            Text("1日平均").font(.subheadline).foregroundStyle(Color.wanMuted)
                             Text(usageDuration(weekTotal / elapsed)).font(.system(size: 40))
                         }
                         Spacer()
                         if lastTotal > 0 {
                             let change = (weekTotal / elapsed - lastTotal / 7) / (lastTotal / 7) * 100
-                            Label("\(Int(abs(change).rounded()))% from last week", systemImage: change >= 0 ? "arrow.up.circle" : "arrow.down.circle")
+                            Label("\(Int(abs(change).rounded()))%（先週比）", systemImage: change >= 0 ? "arrow.up.circle" : "arrow.down.circle")
                                 .font(.subheadline).foregroundStyle(Color.wanMuted)
                         }
                     }
@@ -165,25 +165,25 @@ struct HomeUsageCard: View {
                 SeriesLegend(totals: seriesTotals(week ? dayPieces : hourPieces), colors: colors)
                 if week {
                     Divider()
-                    HStack { Text("Total Screen Time"); Spacer(); Text(usageDuration(weekTotal)).foregroundStyle(Color.wanMuted) }.font(.title3)
+                    HStack { Text("合計利用時間"); Spacer(); Text(usageDuration(weekTotal)).foregroundStyle(Color.wanMuted) }.font(.title3)
                 } else {
                     HStack(spacing: 16) {
-                        Label("\(summary.pickups) pickups", systemImage: "iphone.gen3")
-                        Label("\(summary.notifications) notifications", systemImage: "bell")
+                        Label("\(summary.pickups)回の持ち上げ", systemImage: "iphone.gen3")
+                        Label("\(summary.notifications)件の通知", systemImage: "bell")
                     }.font(.caption).foregroundStyle(Color.wanMuted)
                 }
             }.padding(20).background(Color.themeCard, in: RoundedRectangle(cornerRadius: 28))
             if let updated = summary.updated {
-                Text("Updated today at " + updated.formatted(.dateTime.hour().minute().locale(en))).font(.subheadline).foregroundStyle(Color.wanMuted).padding(.leading, 6)
+                Text("更新: 今日 " + updated.formatted(.dateTime.hour().minute().locale(en))).font(.subheadline).foregroundStyle(Color.wanMuted).padding(.leading, 6)
             }
-            Text("Most Used").font(.title3.bold()).foregroundStyle(Color.wanMuted).padding(.leading, 6).padding(.top, 6)
+            Text("よく使ったアプリ").font(.title3.bold()).foregroundStyle(Color.wanMuted).padding(.leading, 6).padding(.top, 6)
             VStack(spacing: 0) {
                 ForEach(Array(apps.enumerated()), id: \.offset) { i, app in
                     HStack(spacing: 14) {
                         if let token = app.application.token { Label(token).labelStyle(.iconOnly).frame(width: 40, height: 40) }
                         else { Image(systemName: "app").font(.title).frame(width: 40, height: 40) }
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(app.application.localizedDisplayName ?? "App").font(.title3).foregroundStyle(Color.wanText).lineLimit(1)
+                            Text(app.application.localizedDisplayName ?? "アプリ").font(.title3).foregroundStyle(Color.wanText).lineLimit(1)
                             HStack(spacing: 10) {
                                 GeometryReader { geo in
                                     Capsule().fill(Color(UIColor.systemGray3)).frame(width: max(8, geo.size.width * app.seconds / max(1, apps.first?.seconds ?? 1)), height: 7)
@@ -195,7 +195,7 @@ struct HomeUsageCard: View {
                     }.padding(.vertical, 10)
                     if i < apps.count - 1 { Divider().padding(.leading, 54) }
                 }
-                if apps.isEmpty { Text("No data yet").foregroundStyle(Color.wanMuted).padding(.vertical, 16) }
+                if apps.isEmpty { Text("まだ記録がありません").foregroundStyle(Color.wanMuted).padding(.vertical, 16) }
             }.padding(.horizontal, 18).padding(.vertical, 4).background(Color.themeCard, in: RoundedRectangle(cornerRadius: 28))
         }
     }

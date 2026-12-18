@@ -148,7 +148,7 @@ struct FocusDataCard: View {
 /// 集中の推移(アップルのスクリーンタイムと同じ形。Week / Day を切り替え、‹ › で前後の週や日へ)
 struct StudyTrendCard: View, Equatable {
     static func == (a: StudyTrendCard, b: StudyTrendCard) -> Bool {
-        a.rows == b.rows && a.period == b.period && a.date == b.date && a.range == b.range && a.theme == b.theme && a.rainbow == b.rainbow
+        a.rows == b.rows && a.period == b.period && a.date == b.date && a.range == b.range && a.theme == b.theme && a.durationColors == b.durationColors
     }
     var rows: [StudyRecord]
     var period: Int = 0
@@ -156,12 +156,12 @@ struct StudyTrendCard: View, Equatable {
     var range: DateInterval? = nil
     /// 色が変わったら描き直すため
     var theme: String? = nil
-    /// 棒を、勉強した時間の長さで虹色にぬる(カレンダーと同じ色)。科目では分けない
-    var rainbow = false
+    /// 棒を、勉強した時間の長さで濃淡にぬる(カレンダーと同じ色)。科目では分けない
+    var durationColors = true
     @State private var week = false
     @State private var day = Calendar.current.startOfDay(for: Date())
     var calendar: Calendar { .current }
-    var en: Locale { Locale(identifier: "en_US") }
+    var en: Locale { Locale(identifier: "ja_JP") }
     func pieces(_ starts: [Date], _ unit: Calendar.Component) -> [BarPiece] {
         starts.flatMap { start -> [BarPiece] in
             let interval = DateInterval(start: start, end: calendar.date(byAdding: unit, value: 1, to: start)!)
@@ -178,7 +178,7 @@ struct StudyTrendCard: View, Equatable {
     }
     var weekInterval: DateInterval { calendar.dateInterval(of: .weekOfYear, for: day)! }
     /// 1本の棒を1色にまとめて、その日の合計時間の色をつける(Day の棒は、その日の合計の色)
-    func rainbowBars(_ pieces: [BarPiece], dayColor: Color?) -> (pieces: [BarPiece], colors: [String: Color]) {
+    func durationBars(_ pieces: [BarPiece], dayColor: Color?) -> (pieces: [BarPiece], colors: [String: Color]) {
         var colors: [String: Color] = [:]
         let bars = Dictionary(grouping: pieces, by: \.x).map { x, list -> BarPiece in
             let total = list.reduce(0) { $0 + $1.value }
@@ -203,10 +203,11 @@ struct StudyTrendCard: View, Equatable {
         let perDay = Dictionary(grouping: weekPieces, by: \.x).map { $0.value.reduce(0) { $0 + $1.value } }
         let average = perDay.isEmpty ? nil : perDay.reduce(0, +) / Double(perDay.count)
         // アップルのスクリーンタイムと同じ形: 小さい見出し → 大きい時間 → グラフ → 名前と時間
-        let weekBars = rainbow ? rainbowBars(weekPieces, dayColor: nil) : (pieces: weekPieces, colors: colors)
-        let hourBars = rainbow ? rainbowBars(hourPieces, dayColor: StudyHeat.color(hours: dayTotal / 60)) : (pieces: hourPieces, colors: colors)
+        let weekBars = durationColors ? durationBars(weekPieces, dayColor: nil) : (pieces: weekPieces, colors: colors)
+        let hourBars = durationColors ? durationBars(hourPieces, dayColor: StudyHeat.color(hours: dayTotal / 60)) : (pieces: hourPieces, colors: colors)
         let ja = Locale(identifier: "ja_JP")
         VStack(alignment: .leading, spacing: 14) {
+            if !durationColors { Label("科目の内訳", systemImage: "chart.bar.xaxis").font(.headline) }
             Picker("表示", selection: $week) { Text("週").tag(true); Text("日").tag(false) }.pickerStyle(.segmented)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
@@ -239,7 +240,7 @@ struct StudyTrendCard: View, Equatable {
             }
             let shown = week ? weekPieces : hourPieces
             if shown.isEmpty { Text("この期間の記録はありません").font(.subheadline).foregroundStyle(Color.wanMuted) }
-            else if rainbow { HeatLegend() }
+            else if durationColors { HeatLegend() }
             else { SeriesLegend(totals: seriesTotals(shown), colors: colors) }
             if week {
                 Divider()
@@ -299,7 +300,7 @@ struct RecordEditorSheet: View {
                             Image(systemName: "tag").foregroundStyle(hexColor(model.state.tagColor(row.subject)))
                             VStack(alignment: .leading) {
                                 Text(row.subject)
-                                Text("\(row.start.formatted(date: .omitted, time: .shortened))〜\(row.end.formatted(date: .omitted, time: .shortened))").font(.caption)
+                                Text("\(row.start.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))〜\(row.end.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))").font(.caption)
                             }
                             Spacer()
                             Text(timeLabel(row.seconds))
@@ -337,6 +338,7 @@ struct RecordEditorSheet: View {
 struct FillDog: View {
     @EnvironmentObject var model: StudyModel
     var ratio: Double
+    var hours: Double? = nil
     /// タップなど、その場の反応を出すか
     var reacts = true
     /// 息をするなどの動きをするか(指定しなければ reacts と同じ)
@@ -369,7 +371,7 @@ struct FillDog: View {
             // 灰色と色つきの2匹を重ねる(同じ時計で動くので、ずれない)
             ZStack {
                 DogFace(tint: Color(UIColor.systemGray4), animated: moves ?? reacts, expression: face, intro: intro)
-                DogFace(tint: model.timerTint, animated: moves ?? reacts, expression: face, intro: intro)
+                DogFace(tint: hours.map { StudyColorScale.shade(hours: $0) } ?? model.timerTint, animated: moves ?? reacts, expression: face, intro: intro)
                     .mask(alignment: .bottom) { Rectangle().frame(height: filled) }
             }
             .animation(.easeInOut(duration: 0.8), value: ratio)

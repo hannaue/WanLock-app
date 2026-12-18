@@ -2,7 +2,7 @@ import SwiftUI
 
 /// その日の集中時間でワンちゃんの大きさを決める(30分〜12時間)
 enum DogSize {
-    static let steps: [(Double, String)] = [(0.5, "30m"), (1, "1h"), (3, "3h"), (6, "6h"), (8, "8h"), (10, "10h"), (12, "12h")]
+    static let steps: [(Double, String)] = [(0.5, "30分"), (1, "1時間"), (3, "3時間"), (6, "6時間"), (8, "8時間"), (10, "10時間"), (12, "12時間")]
     static func scale(hours: Double) -> CGFloat? {
         guard let i = steps.lastIndex(where: { hours >= $0.0 }) else { return nil }
         return 0.55 + CGFloat(i) * 0.13
@@ -139,7 +139,7 @@ struct DayRecordsSheet: View {
                             Image(systemName: "tag").foregroundStyle(hexColor(model.state.tagColor(row.subject)))
                             VStack(alignment: .leading) {
                                 Text(row.subject)
-                                Text("\(row.start.formatted(date: .omitted, time: .shortened))–\(row.end.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(Color.wanMuted)
+                                Text("\(row.start.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))–\(row.end.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP"))))").font(.caption).foregroundStyle(Color.wanMuted)
                             }
                             Spacer()
                             Text(timeLabel(row.seconds))
@@ -149,7 +149,7 @@ struct DayRecordsSheet: View {
                 }
                 if !opened.isEmpty {
                     Section("ブロックの解除") {
-                        ForEach(opened) { e in HStack { Text(e.date.formatted(date: .omitted, time: .shortened)); Spacer(); Text(timeLabel(Double(e.minutes * 60))) } }
+                        ForEach(opened) { e in HStack { Text(e.date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP")))); Spacer(); Text(timeLabel(Double(e.minutes * 60))) } }
                     }
                 }
             }.foregroundStyle(Color.wanText)
@@ -168,7 +168,7 @@ struct BlockLogInfo: View {
             Text("ブロックの記録").font(.title2.bold()).padding(.top, 28)
             Label("ブロックした日: 時間帯ブロックや集中でアプリをブロックした日", systemImage: "paperplane")
             Label("パーフェクト: ブロックを一度も解除しなかった日", systemImage: "checkmark.circle")
-            Label("解除: ブロック画面から「ちょっとだけ使う」をした回数", systemImage: "lock.open")
+            Label("解除: 過去にブロックを一時解除した回数", systemImage: "lock.open")
             Label("カレンダー: 解除しなかった日は ふつう、解除した日は すねる 顔", systemImage: "calendar")
             Spacer()
             Button("閉じる") { dismiss() }.font(.headline).frame(maxWidth: .infinity).padding(.bottom, 16)
@@ -176,44 +176,25 @@ struct BlockLogInfo: View {
     }
 }
 
-/// 勉強した量で色が変わる(見本の色だけを使う: 白っぽい灰色 → 水色 → 青 → 緑 → 黄緑 → 黄 → オレンジ → むらさき → 黒)
+/// 勉強した時間が長いほど、テーマの1色が濃くなる。
 enum StudyHeat {
-    private static let raw: [(Double, Int, Int, Int)] = [
-        (0, 0xE2, 0xEA, 0xF1), (0.5, 0x96, 0xE0, 0xFF), (1, 0x31, 0xB0, 0xFF), (2, 0x2D, 0xB5, 0x68), (3, 0xB6, 0xD3, 0x44),
-        (4, 0xFF, 0xCF, 0x33), (5, 0xFF, 0xA2, 0x27), (7, 0xB9, 0x4F, 0xD9), (10, 0x15, 0x15, 0x19),
-    ]
-    /// 白をまぜて淡くする(0 = そのまま、1 = まっ白)
-    private static let paleness = 0.0
-    private static func pale(_ v: Int) -> Double { let c = Double(v) / 255; return c + (1 - c) * paleness }
-    static let stops: [(hours: Double, r: Double, g: Double, b: Double)] = raw.map { (hours: $0.0, r: pale($0.1), g: pale($0.2), b: pale($0.3)) }
-    /// 勉強しなかった日(すぎた日)の色。見本と同じ白っぽい灰色
-    static let rest = Color(red: 0xE2 / 255.0, green: 0xEA / 255.0, blue: 0xF1 / 255.0)
-    /// カレンダーの1日の色: 勉強した日は虹色、勉強しなかったすぎた日は灰色、今日とこれからの日は nil
-    static func dayColor(hours: Double, on day: Date) -> Color? {
-        if let c = color(hours: hours) { return c }
-        return day < Calendar.current.startOfDay(for: Date()) ? rest : nil
-    }
-    static let labels: [(Double, String)] = [(0, "0分"), (2, "2h"), (4, "4h"), (7, "7h"), (10, "10h+")]
-    /// 色の見本で、いちばん右の段(10時間〜)の終わり
-    static let legendEnd = 11.0
-    /// 少しでも勉強した日は色をつける(しなかった日は nil)。
-    /// あいだの色は混ぜない(混ぜるとにごるので)。その時間をこえた段の、すっきりした色にする
+    static let rest = Color(UIColor.systemGray5)
+    static func dayColor(hours: Double, on day: Date) -> Color? { color(hours: hours) }
+    static let labels: [(Double, String)] = [(0.5, "30分"), (2, "2時間"), (4, "4時間"), (6, "6時間"), (8, "8時間"), (10, "10時間+")]
+    static let legendStart = 0.5
+    static let legendEnd = 10.0
     static func color(hours: Double) -> Color? {
         guard hours > 0 else { return nil }
-        let stop = stops.last { hours >= $0.hours } ?? stops[0]
-        return Color(red: stop.r, green: stop.g, blue: stop.b)
+        return StudyColorScale.shade(hours: hours)
     }
-    /// 科目ごとのグラフの色(同じ虹色から、見分けやすい順に)
-    private static let subjectRaw: [(Int, Int, Int)] = [(0x31, 0xB0, 0xFF), (0x2D, 0xB5, 0x68), (0xFF, 0xCF, 0x33), (0xFF, 0xA2, 0x27), (0xB9, 0x4F, 0xD9), (0x96, 0xE0, 0xFF), (0xB6, 0xD3, 0x44)]
-    static let subjectPalette: [Color] = subjectRaw.map { Color(red: pale($0.0), green: pale($0.1), blue: pale($0.2)) }
+    /// 値は分。科目ごとの合計時間も同じ色の濃淡で表す。
     static func subjectColors(_ totals: [(String, Double)]) -> [String: Color] {
         var map: [String: Color] = [:]
-        for (i, item) in totals.sorted(by: { $0.1 > $1.1 }).prefix(subjectPalette.count).enumerated() { map[item.0] = subjectPalette[i] }
+        for item in totals { map[item.0] = color(hours: item.1 / 60) ?? rest }
         return map
     }
     static var gradient: LinearGradient {
-        // 見本と同じように、となりの色へなめらかにつなぐ
-        LinearGradient(stops: stops.map { .init(color: Color(red: $0.r, green: $0.g, blue: $0.b), location: $0.hours / legendEnd) }, startPoint: .leading, endPoint: .trailing)
+        LinearGradient(colors: [StudyColorScale.shade(hours: legendStart), StudyColorScale.shade(hours: legendEnd)], startPoint: .leading, endPoint: .trailing)
     }
 }
 
@@ -246,7 +227,7 @@ struct HeatLegend: View {
             GeometryReader { geo in
                 ForEach(StudyHeat.labels, id: \.1) { item in
                     Text(item.1).font(.caption2).foregroundStyle(Color.wanText).fixedSize()
-                        .position(x: min(geo.size.width - 22, max(14, geo.size.width * item.0 / StudyHeat.legendEnd)), y: 8)
+                        .position(x: min(geo.size.width - 22, max(14, geo.size.width * (item.0 - StudyHeat.legendStart) / (StudyHeat.legendEnd - StudyHeat.legendStart))), y: 8)
                 }
             }.frame(height: 16)
         }
